@@ -29,6 +29,11 @@ EXPECTED_TABLES = {
     "conversation_messages",
     "approval_requests",
     "audit_events",
+    "agent_runs",
+    "tool_calls",
+    "checkpoints",
+    "checkpoint_blobs",
+    "checkpoint_writes",
 }
 
 
@@ -65,6 +70,9 @@ async def test_expected_tables_and_indexes_exist(db_session: AsyncSession) -> No
         "ix_approval_requests_pending_expires",
         "ix_audit_events_created_brin",
         "ux_employees_email",
+        "ux_tool_calls_idempotency_key",
+        "ux_approval_requests_idempotency_key",
+        "ix_tool_calls_run_created",
     ):
         assert required in index_set
 
@@ -80,7 +88,7 @@ async def test_expected_tables_and_indexes_exist(db_session: AsyncSession) -> No
     assert relkind_value == "p"
 
     revision = await db_session.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "0001_initial"
+    assert revision == "0002_agents"
 
 
 def _run_alembic(database_url: str, *args: str) -> None:
@@ -136,10 +144,10 @@ def test_migration_upgrade_downgrade_upgrade_roundtrip(
             finally:
                 await connection.close()
 
-        assert asyncio.run(_checks(after_downgrade=False)) == "0001_initial"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0002_agents"
         _run_alembic(test_url, "downgrade", "base")
         assert asyncio.run(_checks(after_downgrade=True)) is None
         _run_alembic(test_url, "upgrade", "head")
-        assert asyncio.run(_checks(after_downgrade=False)) == "0001_initial"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0002_agents"
     finally:
         asyncio.run(_admin(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)'))

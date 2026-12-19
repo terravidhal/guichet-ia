@@ -38,6 +38,8 @@ def redact_text(value: str) -> str:
 
 def _is_sensitive_key(key: str) -> bool:
     lowered = key.lower()
+    if lowered.endswith("_last4"):
+        return False
     return any(part in lowered for part in SENSITIVE_KEY_PARTS)
 
 

@@ -47,3 +47,23 @@ LLM_CALL_DURATION_SECONDS = Histogram(
     "LLM call latency in seconds.",
     ["mode"],
 )
+AGENT_RUNS_TOTAL = Counter(
+    "guichet_agent_runs_total",
+    "Agent graph runs by category and final status.",
+    ["category", "status"],
+)
+AGENT_ROUTE_CONFIDENCE = Histogram(
+    "guichet_agent_route_confidence",
+    "Router confidence score distribution.",
+    ["category"],
+)
+AGENT_TOOL_CALLS_TOTAL = Counter(
+    "guichet_agent_tool_calls_total",
+    "Tool calls by tool name and outcome.",
+    ["tool", "status"],
+)
+AGENT_APPROVALS_TOTAL = Counter(
+    "guichet_agent_approvals_total",
+    "Human approval decisions by action and decision.",
+    ["action", "decision"],
+)

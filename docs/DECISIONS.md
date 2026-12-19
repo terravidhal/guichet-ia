@@ -546,3 +546,110 @@ top 3, 6 questions hors corpus refusées avant génération, `/ask` authentifié
 vérifiées et cache Redis, nouvelle version de document archivant l'ancienne sans la servir, rejet
 d'une citation inventée en mode live sans réseau. `make eval` : Hit@3 = 1,00, MRR = 0,86, taux de
 refus hors corpus = 1,00.
+
+
+## ADR-020 — Graphe multi-agents LangGraph, routage et checkpoints PostgreSQL
+
+**Contexte.** Le guichet doit router chaque demande vers un agent spécialisé, demander une
+précision en cas de confiance insuffisante, répondre avec des sources et survivre à une reprise
+après redémarrage ou validation humaine, sans état local d'instance.
+
+**Décision.** Un graphe LangGraph typé (`app/agents/state.py`, `app/agents/graph.py`) enchaîne
+`intake` (détection d'injection, priorité P1, extraction des identifiants) → `router` →
+agent spécialisé (`agent_faq`, `agent_reclamations`, `agent_paiements`, `agent_compte`,
+`agent_jeu_responsable`) → `verify` → `respond`, avec branches `clarify`, `hors_sujet`,
+`escalate` et `human_approval`. Le routeur (`app/agents/llm.py`) classe en six catégories
+(`information`, `reclamation`, `paiement_gains`, `compte_identite`, `jeu_responsable`,
+`hors_sujet`) avec un score de confiance ; sous `AGENT_ROUTER_CONFIDENCE_THRESHOLD` (0,60 par
+défaut), aucune action n'est lancée et une question de clarification est posée. En mode demo,
+les règles déterministes de `app/agents/heuristics.py` et `DemoBrain` rendent le routage et la
+boucle d'outils reproductibles ; des renforts explicites couvrent l'IBAN tiers, l'auto-exclusion
+et les mineurs. En mode live, le routeur utilise `ChatOpenAI.with_structured_output` et chaque
+agent `bind_tools` sur les schémas Pydantic autorisés, avec timeout et `max_retries` ; toute
+panne LLM lève `AgentLLMError` et le graphe escalade sans exécuter d'action (fail-closed). Les
+agents rappellent le `RagService` existant (réponses ancrées et citations) et `verify` revérifie
+que les citations appartiennent aux sources et qu'aucune promesse de gain n'est produite.
+
+L'état du graphe est persisté par `AsyncPostgresSaver` (`langgraph-checkpoint-postgres`,
+psycopg pool borné) dans les tables `checkpoints*` créées par la migration `0002_agents` (les
+tables sont provisionnées par Alembic, pas de DDL au démarrage). Chaque requête `/chat` crée un
+`agent_runs` et une conversation persistante ; le `run_id` est le `thread_id` LangGraph. Les
+checkpoints permettent la reprise par n'importe quelle instance après interruption. Les
+messages stockés sont expurgés (`redact_text`) et les journaux/traces portent le `trace_id`.
+
+**Alternatives écartées.** Chaîne de `if/elif` hors graphe (pas de reprise ni d'état typé) ;
+état en mémoire d'instance (incompatible multi-instances) ; checkpointer Redis (PostgreSQL est
+déjà la source de vérité et supporte les transactions) ; `create_all` ou `setup()` au démarrage
+(pas de migration maîtrisée) ; routage par LLM seul sans seuil ni règles de secours (comportement
+non déterministe en CI et risque d'action sur demande ambiguë).
+
+**Conséquences.** Toute nouvelle catégorie ou tout nouvel agent s'ajoute au profil
+`AGENT_TOOL_PROFILES` et au graphe ; la migration 0002 doit être appliquée avant de démarrer
+l'API. Le jeu de tests bloque les sockets sortantes et exerce uniquement le mode demo.
+
+**Vérification.** `tests/test_agents.py` (routage, clarification, FAQ citée, persistance de
+conversation), `tests/test_migrations_schema.py` (tables checkpoints et révision `0002_agents`).
+
+## ADR-021 — Outils typés, scopes OAuth2, validation humaine 4 yeux et idempotence
+
+**Contexte.** Les agents doivent lire le CRM/ERP de démonstration et proposer des actions
+sensibles sans jamais dépasser les droits de l'employé, sans double exécution et avec une trace
+auditable.
+
+**Décision.**
+- **Registre d'outils** (`app/agents/tools.py`) : chaque outil est une fonction Python avec un
+  schéma Pydantic v2 fermé (`extra="forbid"`, bornes de montants, patterns d'identifiants,
+  validateurs « au moins un champ »). Aucun SQL libre ni HTTP générique. Neuf outils :
+  `search_client`, `get_ticket`, `create_ticket`, `update_ticket`, `get_payment_status`,
+  `propose_refund`, `propose_goodwill_credit`, `propose_account_unblock`,
+  `activate_auto_exclusion`. `activate_auto_exclusion` est une écriture directe protectrice
+  (exécution immédiate à la demande explicite, levée anticipée refusée) ; les trois `propose_*`
+  sont des écritures sensibles.
+- **Permissions en intersection** : chaque outil exige le scope OAuth2 `agent` ; l'employé est
+  relu en base à chaque requête, ses scopes recalculés depuis son rôle, et le profil de l'agent
+  (`AGENT_TOOL_PROFILES`) est vérifié en plus. Les rôles `agent_agence`/`responsable_agence` ne
+  lisent que les clients de leur agence. Avant d'exécuter une action approuvée, l'employé
+  demandeur est relu en base : compte inactif ou scope retiré ⇒ aucune exécution, escalade.
+  Un outil refusé est journalisé (`tool.denied`) sans effet de bord.
+- **Interruption LangGraph (HITL)** : pour une action sensible, l'agent ne l'exécute pas ; le
+  nœud `human_approval` calcule le hash SHA-256 des arguments canoniques, crée (de façon
+  idempotente via une clé unique) une ligne `approval_requests` avec TTL 24 h puis appelle
+  `interrupt()`. L'API `GET /approvals`, `GET /approvals/{id}` et
+  `POST /approvals/{id}/decision` (scope `superviseur` requis) enregistre la décision ; le
+  graphe est repris avec `Command(resume=...)` sur le même `thread_id`. Le nœud revérifie alors
+  le hash des arguments (toute altération passe l'approbation en `invalidated`), l'expiration,
+  le statut et les droits avant d'exécuter l'outil une seule fois.
+- **4 yeux et seuils** : l'approbateur doit différer du demandeur (contrôle par identifiant et
+  e-mail) et avoir un rôle habilité selon l'action/le montant. Les remboursements > 150 € et
+  ≤ 1 500 € exigent `superviseur_support` ou `conformite` ; au-delà de 1 500 € deux validations
+  distinctes sont exigées (`superviseur_support` puis `conformite`). Le geste commercial est
+  plafonné à 100 € par le schéma et refusé pour un client auto-exclu. Les rôles seedés couvrent
+  le parcours de démonstration ; la double validation est testée au niveau service.
+- **Idempotence** : chaque ligne `tool_calls` porte une clé unique ; la clé est dérivée pour un
+  appel d'agent de `(run_id, outil, hash des arguments)` et pour l'exécution approuvée de
+  `(approval_id, execute)`. Redis sert de chemin rapide (cache expurgé, TTL
+  `IDEMPOTENCY_TTL_HOURS`) et PostgreSQL de source de vérité (contrainte unique) ; même clé et
+  mêmes arguments ⇒ résultat rejoué, même clé et arguments différents ⇒ conflit. Pour éviter
+  deux reprises simultanées après un double clic, la reprise du graphe est protégée par un
+  verrou Redis `SET NX EX` ; la reprise étant elle-même idempotente, un rejeu après crash reste
+  sûr.
+- **Traçabilité** : chaque exécution/refus/approbation écrit dans `tool_calls`, `audit_events`
+  (chaînés) et les métriques Prometheus (`guichet_agent_runs_total`,
+  `guichet_agent_route_confidence`, `guichet_agent_tool_calls_total`,
+  `guichet_agent_approvals_total`). Les arguments et résultats stockés sont expurgés.
+
+**Alternatives écartées.** Laisser le LLM exécuter directement les actions sensibles ; stocker
+les approbations uniquement dans l'état du graphe (perdues pour l'API et l'audit) ; idempotence
+uniquement en mémoire ou uniquement Redis (perte au flush/expiration) ; demande d'approbation
+par e-mail sans vérification serveur des rôles et du hash.
+
+**Conséquences.** Le cycle complet est testé de bout en bout via HTTP en mode demo : proposition,
+absence d'effet avant validation, approbation/rejet par un superviseur distinct, reprise,
+exécution unique, rejeu idempotent. La double validation au-delà de 1 500 € et la révocation de
+droits entre proposition et exécution sont couvertes par les contrôles serveur ; un compte
+`conformite` dédié pourra être ajouté au seed pour la démonstration complète.
+
+**Vérification.** `tests/test_agents.py` : routage et clarification, outils et validation
+Pydantic, refus sans scope et hors agence, cycle d'approbation remboursement, rejet sans effet,
+auto-exclusion immédiate et levée refusée, injection + IBAN tiers refusés et audités,
+déblocage de compte après validation, expiration, arguments altérés, double validation.

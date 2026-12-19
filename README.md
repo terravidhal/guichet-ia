@@ -13,9 +13,10 @@ Ce dépôt est un projet vitrine destiné à une candidature **Développeur IA**
 jalons ; l'état exact de chaque jalon est tenu dans [`SUIVI.md`](SUIVI.md) et les choix techniques
 sont expliqués dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-## État actuel — jalons « socle » et « RAG » livrés
+## État actuel — jalons « socle », « RAG » et « agents » livrés
 
-Le socle applicatif et le RAG sont **réels, exécutés et testés** dans cet environnement :
+Le socle applicatif, le RAG et le graphe multi-agents sont **réels, exécutés et testés** dans cet
+environnement :
 
 - **API FastAPI sans état** (`app/api/`) avec Pydantic v2, config 12-factor (`app/core/config.py`)
   et arrêt propre.
@@ -56,26 +57,53 @@ Le socle applicatif et le RAG sont **réels, exécutés et testés** dans cet en
   OpenTelemetry (export OTLP optionnel), métriques Prometheus sur `/metrics` (dont RAG, cache,
   chunks indexés, appels LLM), en-têtes `x-request-id` / `x-trace-id`, sondes `/health/live` et
   `/health/ready` (DB + Redis + révision Alembic attendue).
+- **Graphe multi-agents LangGraph** (`app/agents/`) :
+  - `intake` (détection d'injection, priorité P1, extraction des identifiants) → `router` →
+    agents spécialisés `agent_faq` (RAG), `agent_reclamations`, `agent_paiements`,
+    `agent_compte`, `agent_jeu_responsable` → `verify` → `respond`, avec branches de
+    clarification, refus hors sujet, escalade et validation humaine ;
+  - **routeur** en six catégories (`information`, `reclamation`, `paiement_gains`,
+    `compte_identite`, `jeu_responsable`, `hors_sujet`) avec score de confiance ; sous
+    `AGENT_ROUTER_CONFIDENCE_THRESHOLD` (0,60), question de clarification sans action ;
+  - **outils typés Pydantic v2** (`app/agents/tools.py`) : `search_client`, `get_ticket`,
+    `create_ticket`, `update_ticket`, `get_payment_status`, `propose_refund`,
+    `propose_goodwill_credit`, `propose_account_unblock`, `activate_auto_exclusion` ; chaque
+    outil vérifie le scope OAuth2 `agent`, le profil de l'agent et, pour les rôles d'agence,
+    le rattachement du client ; schémas fermés et arguments validés ;
+  - **validation humaine (4 yeux)** par interruption LangGraph : les actions sensibles
+    (remboursement, geste commercial, déblocage de compte) créent une `approval_requests` avec
+    hash SHA-256 des arguments et TTL 24 h ; `GET /approvals`, `GET /approvals/{id}` et
+    `POST /approvals/{id}/decision` (scope `superviseur`) approuvent ou refusent, puis le graphe
+    reprend (`Command(resume=...)`) et exécute l'action une seule fois ; l'approbateur doit être
+    distinct du demandeur, les seuils > 150 € / > 1 500 € et la double validation sont contrôlés ;
+  - **checkpointer PostgreSQL** (`AsyncPostgresSaver`, tables `checkpoints*` créées par la
+    migration `0002_agents`) : reprise possible par n'importe quelle instance ; états et
+    conversations persistés, messages expurgés ; reprise concurrente protégée par verrou Redis ;
+  - **idempotence** des actions (clé unique `tool_calls`, cache Redis expurgé en chemin rapide,
+    PostgreSQL source de vérité) : un rejeu renvoie le résultat initial, des arguments différents
+    lèvent un conflit ;
+  - **mode demo déterministe** (règles + gabarits) sans clé ; **mode live** `ChatOpenAI` avec
+    sortie structurée pour le routage et `bind_tools` pour les outils, timeout et fail-closed.
 - **Seed idempotent** (`app/db/seed.py`) : 8 agences, 3 comptes de démo, 10 clients, 10 tickets,
   19 paiements.
 - **Évaluation RAG hors ligne** (`make eval`, `seed/eval_questions.json`) : 50 questions fictives
   (42 dans le corpus + 8 refus hors corpus), sans appel LLM : **Hit@3 = 1,00**, **MRR = 0,86**,
   **taux de refus correct hors corpus = 1,00**.
-- **Qualité** : `pytest` (**41 tests verts**, réseau externe bloqué), `ruff`, `mypy --strict`,
+- **Qualité** : `pytest` (**52 tests verts**, réseau externe bloqué), `ruff`, `mypy --strict`,
   `Makefile`.
 
-> Les jalons restants — graphe LangGraph multi-agents, outils métier typés avec approbations
-> 4 yeux et idempotence, console interne, résilience LLM complète (retries/disjoncteur/secours),
-> Docker/compose, GitHub Actions et Kubernetes — ne sont pas encore livrés et ne sont pas annoncés
-> comme tels. Voir « Limites connues » ci-dessous.
+> Les jalons restants — console interne, résilience LLM complète (disjoncteur partagé Redis,
+> fournisseur de secours, quotas journaliers), Docker/compose, GitHub Actions et Kubernetes — ne
+> sont pas encore livrés et ne sont pas annoncés comme tels. Voir « Limites connues » ci-dessous.
 
 ## Pile technique
 
 Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 async + asyncpg · PostgreSQL 16+ / pgvector ·
-Alembic · Redis · PyJWT · Argon2id · **fastembed** · **LangChain / langchain-openai** · **arq** ·
-Prometheus Client · OpenTelemetry · pytest · ruff · mypy.
-Les jalons suivants ajoutent le graphe LangGraph multi-agents, la console interne, Docker,
-Kubernetes et GitHub Actions (déjà décrits dans [`PLAN.md`](PLAN.md) et
+Alembic · Redis · PyJWT · Argon2id · **fastembed** · **LangGraph / LangChain /
+langchain-openai** · **langgraph-checkpoint-postgres** · **arq** · Prometheus Client ·
+OpenTelemetry · pytest · ruff · mypy.
+Les jalons suivants ajoutent la console interne, la résilience LLM complète, Docker, Kubernetes
+et GitHub Actions (déjà décrits dans [`PLAN.md`](PLAN.md) et
 [`docs/DECISIONS.md`](docs/DECISIONS.md)).
 
 ## Démarrage local
@@ -130,7 +158,23 @@ curl -s -X POST http://localhost:8000/ask \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"question":"Un client a gagné 1 520 € brut pour 20 € de mise, quand reçoit-il son argent ?"}'
+
+# Conversation avec le graphe d'agents (routage, outils, RAG, HITL)
+curl -s -X POST http://localhost:8000/chat \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Le client C-000105 a présenté un ticket de 50 € non-partant. Peut-on rembourser ?","ticket_id":"T-2026-0046"}'
+
+# Supervision : lister les demandes en attente puis approuver/refuser
+curl -s "http://localhost:8000/approvals?status=pending" -H "Authorization: Bearer <token_superviseur>"
+curl -s -X POST http://localhost:8000/approvals/<approval_id>/decision \
+  -H "Authorization: Bearer <token_superviseur>" -H "Content-Type: application/json" \
+  -d '{"decision":"approved","reason":"Pièce vérifiée"}'
 ```
+
+Le scénario de démonstration complet (question réglementaire, KYC, auto-exclusion, remboursement
+approuvé, refus IBAN tiers/injection, audit) est décrit dans `PLAN.md` § 7 ; les tests
+`tests/test_agents.py` couvrent ces chemins de bout en bout en mode demo.
 
 ## Endpoints du socle et du RAG
 
@@ -142,6 +186,10 @@ curl -s -X POST http://localhost:8000/ask \
 | `POST` | `/auth/token` | OAuth2 mot de passe → JWT d'accès signé (15 min par défaut) + scopes |
 | `GET` | `/auth/me` | Employé authentifié et scopes recalculés depuis son rôle |
 | `POST` | `/ask` | Question → réponse ancrée sur le corpus, citations `[doc § section]`, sources, refus propre |
+| `POST` | `/chat` | Conversation → routage, agent spécialisé, outils, RAG, statut `completed` / `waiting_approval` / `clarification` / `refused` / `escalated` ; retourne `run_id`, citations, sources, actions et `approval` éventuelle |
+| `GET` | `/approvals` | Demandes d'approbation (filtre `status`, pagination bornée) — scope `superviseur` |
+| `GET` | `/approvals/{approval_id}` | Détail d'une demande d'approbation — scope `superviseur` |
+| `POST` | `/approvals/{approval_id}/decision` | `approved` / `rejected` + motif ; reprend le graphe et retourne le résultat ; scope `superviseur`, approbateur ≠ demandeur |
 | `GET` | `/docs`, `/openapi.json` | Swagger / contrat OpenAPI |
 
 `/ask` accepte `{"question": "..."}` (3 à 1 000 caractères), exige un jeton employé et renvoie
@@ -166,8 +214,9 @@ app/
   guardrails/   redaction.py (PII, secrets, tokens)
   worker.py     worker arq séparé (ingestion / réindexation)
   eval.py       évaluation RAG hors ligne
-  agents/       (jalon graphe multi-agents)
-  tools/        (jalon outils typés + approbations)
+  agents/       state.py, heuristics.py, llm.py, tools.py, approvals.py, checkpoint.py,
+                graph.py, service.py, schemas.py (graphe LangGraph, outils Pydantic, HITL)
+  tools/        (espace réservé ; les outils métier vivent dans app/agents/tools.py)
 corpus/         17 documents Markdown fictifs (règlements, procédures, FAQ…)
 seed/           agences, employés, clients, tickets, paiements, eval_questions.json (50 questions)
 tests/          pytest (base PostgreSQL de test dédiée, Redis, réseau externe bloqué)
@@ -199,13 +248,19 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
   citation hors passages fait échouer la génération (`503`, fail-closed, aucune invention). Le cache
   Redis est une optimisation sans vérité propre.
 - **Migrations** : `alembic upgrade head` ; index HNSW et GIN créés en `CREATE INDEX CONCURRENTLY`
-  dans un bloc `autocommit_block`, migration testée en upgrade → downgrade → upgrade. Aucune
-  nouvelle migration n'est nécessaire pour le RAG (schéma `chunks` déjà en place).
+  dans un bloc `autocommit_block`, migration testée en upgrade → downgrade → upgrade. La migration
+  `0002_agents` ajoute `agent_runs`, `tool_calls`, les colonnes HITL de `approval_requests`
+  (`run_id`, hash d'idempotence, double validation, premier approbateur) et les tables du
+  checkpointer LangGraph ; elle est testée en upgrade → downgrade → upgrade.
+- **Agents et HITL** : le graphe ne détient aucune connexion SQL pendant un appel LLM ; chaque
+  nœud ouvre une transaction courte. Les actions sensibles sont proposées, jamais exécutées avant
+  validation ; la décision est liée au hash des arguments, expire après 24 h et la reprise du
+  graphe est idempotente (clé unique + verrou Redis). Les journaux et l'audit sont expurgés.
 
 ## Tests et qualité
 
 ```bash
-make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 41 tests
+make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 52 tests
 make lint        # ruff check app tests && mypy app tests (strict)
 make eval        # 50 questions RAG : Hit@3 1.00, MRR 0.86, refus hors corpus 1.00
 ```
@@ -221,14 +276,31 @@ Les tests :
   `tsv`, job `arq` idempotent, **15 questions du corpus retrouvant la bonne section dans le top 3**,
   refus de 6 questions hors corpus (avant génération, sans invention), `/ask` authentifié, réponses
   citées et mises en cache Redis, archivage d'une ancienne version de document sans la servir, et
-  rejet d'une citation inventée en mode live (sans réseau).
+  rejet d'une citation inventée en mode live (sans réseau) ;
+- couvrent les agents (`tests/test_agents.py`) : routeur et seuil de clarification, FAQ sourcée
+  et persistance de conversation, validation Pydantic des outils, refus sans scope et hors agence,
+  isolation 4 yeux, cycle complet proposition → approbation → reprise → exécution unique → rejeu
+  idempotent, rejet sans effet, auto-exclusion immédiate et levée refusée, injection de prompt +
+  IBAN tiers refusés et audités, déblocage de compte après validation, expiration, arguments
+  altérés et double validation. Les tests utilisent une base dédiée et une base Redis isolée
+  (DB 15) et bloquent toutes les sockets sortantes.
 
 ## Limites connues de ce jalon
 
 - **Mode live non validé faute de clé** : le client `langchain-openai` et la vérification des
   citations sont testés avec un faux appel injecté, sans réseau ; aucun appel à un vrai fournisseur
-  n'a été effectué. La résilience complète prévue par l'ADR-006 (retries exponentiels, disjoncteur
-  partagé Redis, fournisseur de secours, quotas journaliers) reste à livrer au jalon agents.
+  n'a été effectué. Le routeur et les outils en mode live utilisent `ChatOpenAI` avec timeout,
+  sortie structurée / `bind_tools` et fail-closed, mais la résilience complète prévue par l'ADR-006
+  (retries exponentiels avec jitter, disjoncteur partagé Redis, fournisseur de secours, quotas
+  journaliers) reste à livrer au jalon LLM/observabilité. En mode demo, aucune socket sortante
+  n'est ouverte.
+- **Agents et approbations** : le jeu de démonstration seedé contient `agent_support` et
+  `superviseur_support` ; la double validation > 1 500 € prévue par les règles (deux approbateurs
+  distincts, premier `superviseur_support`, second `conformite`) est contrôlée côté service et
+  testée, mais aucun compte `conformite` n'est encore seedé pour un parcours HTTP complet > 1 500 €.
+  Les exécutions approuvées déclenchent un appel d'outil supplémentaire hors budget de boucle de
+  l'agent (le budget de 4 appels borne les décisions autonomes de l'agent ; l'exécution validée est
+  déterministe et idempotente).
 - **Cache RAG** : TTL de 300 secondes ; une mise à jour du corpus peut donc servir une réponse
   en cache jusqu'à expiration. Le cache est best-effort : une erreur Redis est loggée et traitée
   comme un miss (mais le limiteur de débit reste fail-closed et peut renvoyer `503`).

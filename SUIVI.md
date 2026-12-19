@@ -307,3 +307,119 @@
 - **Pas de Docker local** : Docker/compose, GitHub Actions et Kubernetes restent à écrire et ne
   peuvent être exécutés ici.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 19 décembre 2026 — Étape 4 : agents LangGraph, outils typés et validation humaine
+
+### Fait
+
+- **Dépendances** : ajout dans `pyproject.toml` de `langgraph`, `langgraph-checkpoint-postgres`
+  et `psycopg[binary,pool]` (installés dans `.venv`), overrides mypy associés.
+- **Modèle et migration `0002_agents`** (`app/db/models.py`,
+  `app/db/migrations/versions/0002_agents.py`) :
+  - tables `agent_runs` (run, trace, catégorie, confiance, agent, priorité, statut, latence,
+    message/réponse expurgés) et `tool_calls` (outil, mode, arguments/résultat expurgés,
+    `args_hash`, clé d'idempotence unique, statut, latence, liens run/approbation) ;
+  - extension de `approval_requests` : `run_id` (FK `agent_runs`), demandeur/e-mail, clé
+    d'idempotence unique, `required_approvals`, `approvals_received`, premier approbateur et
+    horodatage, contraintes de cohérence ;
+  - tables du checkpointer LangGraph (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`,
+    `checkpoint_migrations`, versions 0 à 9) avec index `CONCURRENTLY`, séquences
+    `ticket_number_seq` et `payment_number_seq` ; downgrade complet ; migration appliquée en dev
+    (`0002_agents (head)`) et testée en upgrade → downgrade → upgrade.
+- **Graphe LangGraph** (`app/agents/`) :
+  - `state.py` : catégories, agents, profils d'outils par agent, état typé ;
+  - `heuristics.py` : normalisation française, détection d'injection de prompt, extraction
+    d'identifiants/montants/durées, signaux IBAN tiers, auto-exclusion, levée anticipée,
+    déblocage, mineur, détresse et priorité P1 ;
+  - `llm.py` : routeur déterministe à score de confiance (`DemoBrain`) et cerveau live
+    (`ChatOpenAI` : `with_structured_output` pour le routage, `bind_tools` pour les outils,
+    timeout + tentative configurés, toute panne → `AgentLLMError` fail-closed) ; six catégories
+    (`information`, `reclamation`, `paiement_gains`, `compte_identite`, `jeu_responsable`,
+    `hors_sujet`), seuil `AGENT_ROUTER_CONFIDENCE_THRESHOLD=0.60`, question de clarification en
+    dessous ;
+  - `tools.py` : registre à 9 outils avec schémas Pydantic v2 fermés (`extra="forbid"`) :
+    `search_client`, `get_ticket`, `create_ticket`, `update_ticket`, `get_payment_status`,
+    `propose_refund`, `propose_goodwill_credit`, `propose_account_unblock`,
+    `activate_auto_exclusion` ; vérification du scope OAuth2 `agent`, du profil de l'agent, du
+    rattachement agence pour `agent_agence`/`responsable_agence`, validation des arguments,
+    prechecks métier, journalisation outil + audit, idempotence Redis (cache expurgé) + contrainte
+    unique PostgreSQL, refus/erreurs tracés ;
+  - `approvals.py` : demande d'approbation idempotente liée au hash SHA-256 des arguments
+    canoniques, TTL 24 h, verrouillage `FOR UPDATE`, 4 yeux (approbateur ≠ demandeur), rôles
+    habilités par action et montant, double validation > 1 500 € (deux approbateurs distincts),
+    expiration/invalidation persistées, reprise vérifiée ;
+  - `checkpoint.py` : pool psycopg borné + `AsyncPostgresSaver` (aucun DDL au démarrage, tables
+    provisionnées par Alembic) ;
+  - `graph.py` : `intake → router → agent spécialisé → verify → respond`, branches `clarify`,
+    `hors_sujet`, `escalate` et `human_approval` (interruption `interrupt()` puis reprise
+    `Command(resume=...)`) ; budget de 4 appels d'outils et 6 itérations par run ; vérification
+    post-génération des citations ⊆ sources et refus des promesses de gain ; exécution des
+    actions sensibles uniquement après approbation, avec relecture de l'employé en base
+    (compte actif et scope toujours valide) ; audit `agent.intake`, `agent.routed`,
+    `approval.*`, `tool.*`, `agent.conformity_alert`, `agent.run_finished` ;
+  - `service.py` : `/chat` crée/retrouve la conversation, persiste message employé expurgé,
+    `agent_runs`, historique borné, invoque le graphe, persiste la réponse et le statut ; la
+    décision d'approbation reprend le graphe sous verrou Redis `SET NX EX` pour éviter deux
+    reprises concurrentes ; `/approvals` expose liste, détail et décision.
+- **API** : `app/api/routes/chat.py` (`POST /chat`) et `app/api/routes/approvals.py`
+  (`GET /approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/decision`), scope
+  `superviseur` exigé pour les approbations ; `app/api/main.py` instancie checkpointer, registre,
+  service d'approbations et graphe dans le lifespan et les ferme proprement.
+- **Métriques Prometheus** ajoutées : `guichet_agent_runs_total`,
+  `guichet_agent_route_confidence`, `guichet_agent_tool_calls_total`,
+  `guichet_agent_approvals_total` ; config : `AGENT_ROUTER_CONFIDENCE_THRESHOLD`,
+  `AGENT_CHECKPOINT_POOL_SIZE`, `AGENT_HISTORY_LIMIT`, `AGENT_REQUEST_TIMEOUT_SECONDS`
+  (ajoutées à `.env.example` avec valeurs factices).
+- **Tests** (`tests/test_agents.py`, 11 tests) : routage/confiance/clarification ; FAQ sourcée et
+  persistance de conversation ; outils (validation, scopes, profil d'agent, isolation agence,
+  idempotence, conflit d'arguments, refus d'outil sensible sans validation) ; cycle complet
+  proposition → approbation → reprise → exécution unique → rejeu idempotent ; rejet sans
+  exécution ; 4 yeux (auto-approbation refusée), scope superviseur manquant, outil sans scope
+  `agent` ; auto-exclusion immédiate et levée anticipée refusée ; injection de prompt + IBAN
+  tiers refusés et audités ; déblocage de compte après validation ; expiration, arguments
+  altérés et double validation. `tests/test_migrations_schema.py` vérifie `0002_agents`, les
+  nouvelles tables et index ; `tests/conftest.py` isole les tests sur la base Redis 15 pour ne
+  pas polluer le cache de développement.
+- `README.md` mis à jour (état, endpoints, architecture, scénario, limites) et
+  `docs/DECISIONS.md` complété par les ADR-020 (graphe/routeur/checkpoints) et ADR-021 (outils,
+  RBAC/scopes, HITL 4 yeux, idempotence).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests` → `Success: no issues found in 66 source files`
+- `timeout 400 .venv/bin/pytest` → **52 passed** (1 avertissement de dépréciation interne
+  LangGraph, sans impact) ; réseau externe bloqué, aucun appel LLM réel.
+- `alembic upgrade head` sur la base de dev → `0002_agents (head)` ; `python -m app.db.seed`
+  rejoué (mêmes comptes 8/3/10/10/19) pour remettre les données de démo seedées dans leur état.
+- Smoke test HTTP local en mode demo (hors suite) : `/chat` FAQ sourcée, clarification sur
+  « Bonjour », remboursement T-2026-0046 en `waiting_approval`, approbation superviseur,
+  reprise et exécution unique, rejeu `already_decided=true`.
+- `.env.dev` n'a pas été affiché, modifié ni commité ; aucun secret dans le code, les tests, les
+  journaux ou les fichiers ajoutés.
+
+### Limites, raccourcis et points à connaître
+
+- **Mode live non exercé avec un vrai fournisseur** : aucune clé fournie ni cherchée. Le
+  routeur et les agents live (`ChatOpenAI` structuré/`bind_tools`) sont écrits et typés, avec
+  timeout, `max_retries` et fail-closed, mais seuls les chemins demo sont couverts par les tests.
+  La résilience complète de l'ADR-006 (backoff exponentiel avec jitter, disjoncteur partagé Redis,
+  fournisseur de secours, quotas journaliers) reste à livrer au jalon LLM/observabilité.
+- **Double validation > 1 500 €** : le service et les rôles sont implémentés et testés au niveau
+  service (deux approbateurs distincts, `superviseur_support` puis `conformite`), mais aucun
+  compte `conformite` n'est seedé : le parcours HTTP complet au-delà de 1 500 € n'est pas
+  démontrable avec les seuls comptes de démo ; les rôles seedés couvrent ≤ 1 500 €.
+- **Budget d'outils** : la boucle de l'agent est bornée à `TOOL_MAX_CALLS_PER_RUN=4` et
+  `AGENT_MAX_ITERATIONS=6`. L'exécution de l'action sensible approuvée et la mise à jour finale du
+  ticket se produisent dans le nœud d'approbation, hors boucle LLM, de façon déterministe et
+  idempotente (la proposition sensible n'est pas exécutée par l'agent).
+- **Checkpoints** : les tables LangGraph sont créées par la migration Alembic et non par
+  `AsyncPostgresSaver.setup()` au démarrage ; le pool psycopg est borné par
+  `AGENT_CHECKPOINT_POOL_SIZE`. Les checkpoints contiennent l'état du run (message et résultats
+  d'outils) ; les messages persistés, les journaux, l'audit et `tool_calls` sont expurgés, mais
+  aucun chiffrement applicatif des checkpoints n'est ajouté à ce jalon.
+- **Redis de test** : les tests utilisent désormais la DB Redis 15 dérivée de `REDIS_URL` pour
+  isoler le cache RAG et les clés d'idempotence ; le Redis de dev (DB par défaut) n'est pas vidé.
+- **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour
+  les jalons suivants et ne peuvent pas être exécutés ici.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

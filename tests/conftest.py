@@ -125,13 +125,18 @@ def test_database_url(base_settings: Settings) -> Iterator[str]:
         _drop_database(base_settings.async_database_url, TEST_DB_NAME)
 
 
+def _isolated_redis_url(url: str, database: int = 15) -> str:
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(path=f"/{database}"))
+
+
 @pytest.fixture(scope="session")
 def test_settings(base_settings: Settings, test_database_url: str) -> Settings:
     return Settings(
         _env_file=None,
         app_env="test",
         database_url=test_database_url,
-        redis_url=base_settings.redis_url,
+        redis_url=_isolated_redis_url(base_settings.redis_url),
         auth_jwt_secret="pytest-only-secret-value-32-chars-minimum",
         log_level="WARNING",
         embedding_local_files_only=True,

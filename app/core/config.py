@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     idempotency_ttl_hours: int = 72
     tool_max_calls_per_run: int = 4
     agent_max_iterations: int = 6
+    agent_router_confidence_threshold: float = 0.60
+    agent_checkpoint_pool_size: int = 4
+    agent_history_limit: int = 10
+    agent_request_timeout_seconds: float = 60.0
 
     audit_retention_days: int = 1826
     audit_archive_enabled: bool = False
@@ -147,6 +151,12 @@ class Settings(BaseSettings):
         else:
             raise ValueError(f"Unsupported database URL scheme: {scheme}")
         return urlunsplit(parts._replace(scheme=scheme))
+
+    @property
+    def psycopg_database_url(self) -> str:
+        """Connection URL for psycopg (LangGraph PostgreSQL checkpointer)."""
+        parts = urlsplit(self.async_database_url)
+        return urlunsplit(parts._replace(scheme="postgresql"))
 
     @property
     def llm_mode(self) -> str:

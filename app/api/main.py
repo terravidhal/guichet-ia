@@ -11,8 +11,14 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
+from app.agents.approvals import ApprovalService
+from app.agents.checkpoint import create_checkpointer
+from app.agents.graph import AgentDeps, build_agent_graph
+from app.agents.llm import build_brain
+from app.agents.service import AgentService
+from app.agents.tools import ToolRegistry
 from app.api.middleware import ObservabilityMiddleware
-from app.api.routes import ask, auth, health
+from app.api.routes import approvals, ask, auth, chat, health
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
@@ -64,9 +70,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.rate_limiter = rate_limiter
         app.state.embedder = embedder
         app.state.rag_service = rag_service
+        checkpointer = await create_checkpointer(app_settings)
+        registry = ToolRegistry(app_settings, session_factory, redis_client)
+        approval_service = ApprovalService(app_settings, session_factory)
+        deps = AgentDeps(
+            settings=app_settings,
+            session_factory=session_factory,
+            rag_service=rag_service,
+            registry=registry,
+            approvals=approval_service,
+            brain=build_brain(app_settings),
+        )
+        graph = build_agent_graph(deps, checkpointer.saver)
+        app.state.registry = registry
+        app.state.approvals = approval_service
+        app.state.agent_graph = graph
+        app.state.agent_service = AgentService(
+            app_settings, session_factory, graph, approval_service, redis_client
+        )
         try:
             yield
         finally:
+            await checkpointer.close()
             await engine.dispose()
             await close_redis(redis_client)
 
@@ -86,6 +111,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(ask.router)
+    app.include_router(chat.router)
+    app.include_router(approvals.router)
     app.add_api_route(
         app_settings.metrics_path,
         health.metrics_endpoint,

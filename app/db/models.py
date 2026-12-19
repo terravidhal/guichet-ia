@@ -14,9 +14,11 @@ from sqlalchemy import (
     Computed,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     Text,
     Uuid,
@@ -367,12 +369,21 @@ class ApprovalRequest(Base):
             "status IN ('pending', 'approved', 'rejected', 'expired', 'invalidated')",
             name="ck_approval_requests_status",
         ),
+        CheckConstraint(
+            "required_approvals BETWEEN 1 AND 2",
+            name="ck_approval_requests_required_approvals",
+        ),
+        CheckConstraint(
+            "approvals_received BETWEEN 0 AND required_approvals",
+            name="ck_approval_requests_approvals_received",
+        ),
         Index(
             "ix_approval_requests_pending_expires",
             "expires_at",
             postgresql_where=text("status = 'pending'"),
         ),
         Index("ix_approval_requests_ticket", "ticket_id"),
+        Index("ix_approval_requests_run", "run_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -386,13 +397,32 @@ class ApprovalRequest(Base):
         ForeignKey("conversations.id", ondelete="SET NULL"),
         nullable=True,
     )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("agent_runs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     action: Mapped[str] = mapped_column(String(100), nullable=False)
     proposed_args: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
     args_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(200), nullable=True, unique=True
+    )
     requested_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    requested_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    required_approvals: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    approvals_received: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    first_approved_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    first_approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -432,3 +462,94 @@ class AuditEvent(Base):
     )
     prev_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     event_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'waiting_approval', 'completed', 'rejected', "
+            "'refused', 'escalated', 'clarification', 'failed')",
+            name="ck_agent_runs_status",
+        ),
+        Index("ix_agent_runs_conversation_created", "conversation_id", "created_at"),
+        Index("ix_agent_runs_trace", "trace_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("conversations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    employee_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("employees.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    trace_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    assigned_agent: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    priority: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="running")
+    llm_mode: Mapped[str] = mapped_column(String(10), nullable=False)
+    injection_detected: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    request_message_redacted: Mapped[str] = mapped_column(Text, nullable=False)
+    answer_redacted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+
+
+class ToolCall(Base):
+    __tablename__ = "tool_calls"
+    __table_args__ = (
+        CheckConstraint(
+            "mode IN ('read', 'write_direct', 'write_sensitive')",
+            name="ck_tool_calls_mode",
+        ),
+        CheckConstraint(
+            "status IN ('ok', 'denied', 'error', 'pending_approval')",
+            name="ck_tool_calls_status",
+        ),
+        Index("ix_tool_calls_run_created", "run_id", "created_at"),
+        Index("ix_tool_calls_approval", "approval_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("agent_runs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("approval_requests.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    tool_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    args_redacted: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    args_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    result_redacted: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(
+        String(200), nullable=False, unique=True
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
