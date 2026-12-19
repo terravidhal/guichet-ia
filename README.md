@@ -13,9 +13,9 @@ Ce dépôt est un projet vitrine destiné à une candidature **Développeur IA**
 jalons ; l'état exact de chaque jalon est tenu dans [`SUIVI.md`](SUIVI.md) et les choix techniques
 sont expliqués dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-## État actuel — jalon « socle » livré
+## État actuel — jalons « socle » et « RAG » livrés
 
-Le socle applicatif est **réel, exécuté et testé** dans cet environnement :
+Le socle applicatif et le RAG sont **réels, exécutés et testés** dans cet environnement :
 
 - **API FastAPI sans état** (`app/api/`) avec Pydantic v2, config 12-factor (`app/core/config.py`)
   et arrêt propre.
@@ -23,34 +23,60 @@ Le socle applicatif est **réel, exécuté et testé** dans cet environnement :
   **Alembic** (`app/db/migrations/0001_initial.py`) : agences, employés, clients, tickets CRM,
   paiements ERP, documents, chunks `vector(384)` + `tsvector` français, conversations/messages,
   demandes d'approbation et journal d'audit partitionné par mois.
+- **RAG de bout en bout** :
+  - ingestion des 17 documents du corpus en **169 chunks** découpés par titres `##`/`###` avec
+    chevauchement pour les sections longues (`app/rag/chunking.py`, `app/rag/ingest.py`) ;
+  - **embeddings locaux multilingues** `fastembed`
+    (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions) mis en cache
+    dans `.cache/fastembed` (241 Mo, ignoré par git ; en production `EMBEDDING_LOCAL_FILES_ONLY=true`
+    avec modèle pré-téléchargé/monté en lecture seule) ;
+  - **recherche hybride** : cosinus pgvector (index HNSW) + plein texte PostgreSQL français
+    (`tsvector` généré, index GIN) fusionnés par **RRF**, avec plancher sémantique, couverture
+    lexicale minimale et seuil « sémantique fort » contre les faux positifs hors corpus
+    (`app/rag/retrieval.py`) ;
+  - **réponse ancrée** : en mode demo déterministe extractive (règles + phrases des passages),
+    en mode live `langchain-openai` avec prompt strict et **vérification que toute citation
+    `[doc § section]` appartient aux passages récupérés** ; refus propre et explicite sans passage
+    pertinent (`app/rag/generator.py`) ;
+  - **cache Redis** des réponses fréquentes par empreinte question + configuration
+    (`app/rag/cache.py`), partagé entre instances ;
+  - **job `arq` idempotent** d'ingestion/réindexation dans le worker séparé (`app/rag/jobs.py`,
+    `app/worker.py`) ;
+  - **endpoint `POST /ask`** authentifié (`app/api/routes/ask.py`) qui renvoie réponse, citations,
+    sources (document, section, extraits, scores) et état `cached`/`refused`.
 - **Redis** : limiteur de débit atomique en Lua (par utilisateur authentifié, par IP sur
-  `/auth/token`), fail-closed si Redis tombe.
+  `/auth/token`), fail-closed si Redis tombe ; cache RAG best-effort (une panne Redis est loggée et
+  traitée comme un cache manquant, la base reste la source de vérité).
 - **Authentification OAuth2** flux mot de passe + **JWT court** (scopes `agent`, `superviseur`,
   `admin`, permissions recalculées côté serveur à chaque requête), mots de passe **Argon2id** en
   base, comptes de démonstration créés par le seed.
 - **Journal d'audit** en ajout seul, chaîné par SHA-256, verrou consultatif contre les écritures
   concurrentes, trigger refusant `UPDATE`/`DELETE`, partitions mensuelles.
 - **Observabilité** : logs JSON structurés avec `trace_id` et rédaction PII/secrets, traces
-  OpenTelemetry (export OTLP optionnel), métriques Prometheus sur `/metrics`, en-têtes
-  `x-request-id` / `x-trace-id`, sondes `/health/live` et `/health/ready` (DB + Redis + révision
-  Alembic attendue).
+  OpenTelemetry (export OTLP optionnel), métriques Prometheus sur `/metrics` (dont RAG, cache,
+  chunks indexés, appels LLM), en-têtes `x-request-id` / `x-trace-id`, sondes `/health/live` et
+  `/health/ready` (DB + Redis + révision Alembic attendue).
 - **Seed idempotent** (`app/db/seed.py`) : 8 agences, 3 comptes de démo, 10 clients, 10 tickets,
-  19 paiements ; **ingestion des métadonnées du corpus** (`app/rag/ingest.py`) : 17 documents
-  enregistrés avec SHA-256 et version active.
-- **Qualité** : `pytest` (32 tests verts, réseau externe bloqué), `ruff`, `mypy --strict`, `Makefile`.
+  19 paiements.
+- **Évaluation RAG hors ligne** (`make eval`, `seed/eval_questions.json`) : 50 questions fictives
+  (42 dans le corpus + 8 refus hors corpus), sans appel LLM : **Hit@3 = 1,00**, **MRR = 0,86**,
+  **taux de refus correct hors corpus = 1,00**.
+- **Qualité** : `pytest` (**41 tests verts**, réseau externe bloqué), `ruff`, `mypy --strict`,
+  `Makefile`.
 
-> Les briques RAG (chunks + embeddings locaux + recherche hybride), le graphe LangGraph
-> multi-agents, le registre d'outils avec approbations 4 yeux, la console interne, le worker `arq`,
-> Docker/compose, GitHub Actions et Kubernetes sont les jalons suivants. Ils ne sont pas encore
-> livrés et ne sont pas annoncés comme tels. Voir « Limites connues » ci-dessous.
+> Les jalons restants — graphe LangGraph multi-agents, outils métier typés avec approbations
+> 4 yeux et idempotence, console interne, résilience LLM complète (retries/disjoncteur/secours),
+> Docker/compose, GitHub Actions et Kubernetes — ne sont pas encore livrés et ne sont pas annoncés
+> comme tels. Voir « Limites connues » ci-dessous.
 
 ## Pile technique
 
 Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 async + asyncpg · PostgreSQL 16+ / pgvector ·
-Alembic · Redis · PyJWT · Argon2id · Prometheus Client · OpenTelemetry · pytest · ruff · mypy.
-Les jalons suivants ajoutent LangGraph/LangChain (`langchain-openai`), `fastembed` (embeddings
-locaux multilingues), `arq`, Docker, Kubernetes et GitHub Actions (déjà décrits dans
-[`PLAN.md`](PLAN.md) et [`docs/DECISIONS.md`](docs/DECISIONS.md)).
+Alembic · Redis · PyJWT · Argon2id · **fastembed** · **LangChain / langchain-openai** · **arq** ·
+Prometheus Client · OpenTelemetry · pytest · ruff · mypy.
+Les jalons suivants ajoutent le graphe LangGraph multi-agents, la console interne, Docker,
+Kubernetes et GitHub Actions (déjà décrits dans [`PLAN.md`](PLAN.md) et
+[`docs/DECISIONS.md`](docs/DECISIONS.md)).
 
 ## Démarrage local
 
@@ -62,14 +88,19 @@ de `.env.example` (valeurs factices).
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 
-make migrate     # alembic upgrade head
-make seed        # agences, comptes de démo, clients, tickets, paiements (idempotent)
-make ingest      # enregistre les 17 documents du corpus (métadonnées + SHA-256)
-make dev         # uvicorn app.api.main:app --reload (port 8000)
+make migrate      # alembic upgrade head
+make seed         # agences, comptes de démo, clients, tickets, paiements (idempotent)
+make ingest       # 17 documents -> 169 chunks + embeddings locaux dans pgvector (idempotent)
+# ou : make ingest-async puis make worker (job arq dans le worker séparé)
+make reindex      # ré-embedding forcé (changement de modèle / de découpage)
+make eval         # évaluation RAG hors ligne (50 questions, aucun appel LLM)
+make dev          # uvicorn app.api.main:app --reload (port 8000)
 ```
 
-`make install` enchaîne la création du venv et l'installation. Sans clé `LLM_API_KEY`,
-l'application est en **mode demo** (`llm_mode=demo`), sans aucun appel réseau LLM.
+`make install` enchaîne la création du venv et l'installation. Le modèle `fastembed` est téléchargé
+au premier `make ingest` dans `.cache/fastembed` (couvert par `.gitignore`) ; les tests forcent
+`EMBEDDING_LOCAL_FILES_ONLY=true` pour ne rien télécharger. Sans clé `LLM_API_KEY`, l'application
+est en **mode demo** (`llm_mode=demo`), sans aucun appel réseau LLM.
 
 ### Comptes de démonstration
 
@@ -93,37 +124,52 @@ curl -s http://localhost:8000/health/ready
 
 # Profil courant (limité par utilisateur dans Redis)
 curl -s http://localhost:8000/auth/me -H "Authorization: Bearer <token>"
+
+# Question sourcée (RAG hybride + citations + refus hors corpus)
+curl -s -X POST http://localhost:8000/ask \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"question":"Un client a gagné 1 520 € brut pour 20 € de mise, quand reçoit-il son argent ?"}'
 ```
 
-## Endpoints du socle
+## Endpoints du socle et du RAG
 
 | Méthode | Route | Rôle |
 |---|---|---|
 | `GET` | `/health`, `/health/live` | Vivacité du processus, sans dépendance externe ; expose `llm_mode` |
 | `GET` | `/health/ready` | `SELECT 1` + `PING` Redis + révision Alembic attendue ; `503` si dégradé |
-| `GET` | `/metrics` | Métriques Prometheus (HTTP, décisions de rate limiting, process) |
+| `GET` | `/metrics` | Métriques Prometheus (HTTP, décisions de rate limiting, RAG, cache, LLM, process) |
 | `POST` | `/auth/token` | OAuth2 mot de passe → JWT d'accès signé (15 min par défaut) + scopes |
 | `GET` | `/auth/me` | Employé authentifié et scopes recalculés depuis son rôle |
+| `POST` | `/ask` | Question → réponse ancrée sur le corpus, citations `[doc § section]`, sources, refus propre |
 | `GET` | `/docs`, `/openapi.json` | Swagger / contrat OpenAPI |
+
+`/ask` accepte `{"question": "..."}` (3 à 1 000 caractères), exige un jeton employé et renvoie
+`answer`, `citations`, `sources` (document, titre, section, extrait, scores vecteur/lexical/RRF),
+`refused`, `llm_mode` et `cached`. Hors corpus, la réponse est un refus explicite avec
+`refused=true`, `citations=[]` et `sources=[]` : aucune invention.
 
 Le jeton JWT porte `sub`, `role`, `agency_id`, `scopes`, `iss`, `aud`, `iat`, `exp`, `jti`. À chaque
 requête protégée, l'employé est relu en base et les scopes effectifs sont l'intersection du jeton
 et des scopes actuels de son rôle : une révocation ou un changement de rôle s'applique immédiatement.
 
-## Architecture du socle
+## Architecture
 
 ```text
 app/
-  api/          main.py (factory FastAPI + lifespan), middleware ASGI, deps, routes health/auth
+  api/          main.py (factory FastAPI + lifespan), middleware ASGI, deps, routes health/auth/ask
   core/         config.py, security.py, logging.py, telemetry.py, metrics.py, redis.py, rate_limit.py
   db/           base.py, models.py, session.py, seed.py, migrations/ (Alembic)
-  rag/          ingest.py (métadonnées corpus ; chunks/embeddings au jalon RAG)
+  rag/          chunking.py, embeddings.py, retrieval.py, generator.py, cache.py, service.py,
+                ingest.py, jobs.py, schemas.py (RAG hybride + génération ancrée)
   audit/        service.py (journal chaîné en ajout seul)
   guardrails/   redaction.py (PII, secrets, tokens)
+  worker.py     worker arq séparé (ingestion / réindexation)
+  eval.py       évaluation RAG hors ligne
   agents/       (jalon graphe multi-agents)
   tools/        (jalon outils typés + approbations)
 corpus/         17 documents Markdown fictifs (règlements, procédures, FAQ…)
-seed/           agences, employés, clients, tickets, paiements (JSON versionnés)
+seed/           agences, employés, clients, tickets, paiements, eval_questions.json (50 questions)
 tests/          pytest (base PostgreSQL de test dédiée, Redis, réseau externe bloqué)
 docs/           DECISIONS.md (ADR), plan détaillé dans PLAN.md
 ```
@@ -142,35 +188,58 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
   requête protégée est refusée en `503` (fail-closed) et `/health/ready` échoue.
 - **Audit** : `audit_events` partitionnée par mois, `prev_hash`/`event_hash` SHA-256 calculés sous
   verrou consultatif PostgreSQL, trigger interdisant `UPDATE`/`DELETE`, index trace/acteur/BRIN.
-- **Corpus** : chaque document est versionné (`documents (id, version)`), une seule version active
-  par document (index unique partiel), empreinte SHA-256 contrôlée à l'ingestion ; les chunks
-  `vector(384)` + `tsvector` et les index HNSW/GIN sont déjà créés par la migration.
+- **Corpus et RAG** : chaque document est versionné (`documents (id, version)`), une seule version
+  active par document (index unique partiel), empreinte SHA-256 contrôlée à l'ingestion. Le
+  découpage est déterministe par titres (le titre parent est conservé pour les sous-sections), avec
+  chevauchement de 200 caractères pour les sections de plus de 1 200 caractères. Les embeddings
+  locaux sont calculés hors transaction SQL puis écrits avec les chunks. La recherche garde un
+  chunk si sa similarité cosinus dépasse le plancher configuré **et** soit couvert par assez de
+  lexèmes français de la question, soit dépasse un seuil sémantique fort ; le classement final est
+  un RRF des rangs vecteur et plein texte. Les réponses demo sont extractives ; en live, toute
+  citation hors passages fait échouer la génération (`503`, fail-closed, aucune invention). Le cache
+  Redis est une optimisation sans vérité propre.
 - **Migrations** : `alembic upgrade head` ; index HNSW et GIN créés en `CREATE INDEX CONCURRENTLY`
-  dans un bloc `autocommit_block`, migration testée en upgrade → downgrade → upgrade.
+  dans un bloc `autocommit_block`, migration testée en upgrade → downgrade → upgrade. Aucune
+  nouvelle migration n'est nécessaire pour le RAG (schéma `chunks` déjà en place).
 
 ## Tests et qualité
 
 ```bash
-make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 32 tests
+make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 41 tests
 make lint        # ruff check app tests && mypy app tests (strict)
+make eval        # 50 questions RAG : Hit@3 1.00, MRR 0.86, refus hors corpus 1.00
 ```
 
 Les tests :
 
 - créent une base PostgreSQL dédiée et la suppriment en fin de session (sauf `TEST_DATABASE_URL`
-  fourni par une CI) ;
-- **bloquent toute socket sortante** hors loopback (aucun appel LLM réel possible) ;
+  fourni par une CI) et bloquent **toute socket sortante** hors loopback (aucun appel LLM réel) ;
 - couvrent config, Argon2/JWT/scopes, rédaction PII, rate limiting Redis, audit chaîné et
   append-only, seed/corpus idempotents, santé/readiness/metrics, flux OAuth2 et `429` par
-  utilisateur, et le cycle complet des migrations Alembic.
+  utilisateur, cycle complet des migrations Alembic ;
+- couvrent le RAG : découpage avec chevauchement, ingestion idempotente avec embeddings 384 et
+  `tsv`, job `arq` idempotent, **15 questions du corpus retrouvant la bonne section dans le top 3**,
+  refus de 6 questions hors corpus (avant génération, sans invention), `/ask` authentifié, réponses
+  citées et mises en cache Redis, archivage d'une ancienne version de document sans la servir, et
+  rejet d'une citation inventée en mode live (sans réseau).
 
 ## Limites connues de ce jalon
 
-- `make ingest` enregistre pour l'instant les documents et leurs métadonnées/SHA-256 ; le découpage
-  en chunks, les embeddings `fastembed` locaux et la recherche hybride sont livrés au jalon RAG.
-  `make eval` signale explicitement qu'aucun jeu doré n'est encore disponible.
-- Le flux OAuth2 du socle délivre un jeton d'accès JWT ; le jeton de rafraîchissement opaque prévu
-  par l'ADR-001 sera ajouté avec la gestion de session complète.
-- Les agents, outils, approbations humaines, console interne, worker `arq`, Docker/compose,
-  GitHub Actions et Kubernetes arrivent aux jalons suivants. Aucun push ni déploiement n'est
-  effectué depuis cet environnement.
+- **Mode live non validé faute de clé** : le client `langchain-openai` et la vérification des
+  citations sont testés avec un faux appel injecté, sans réseau ; aucun appel à un vrai fournisseur
+  n'a été effectué. La résilience complète prévue par l'ADR-006 (retries exponentiels, disjoncteur
+  partagé Redis, fournisseur de secours, quotas journaliers) reste à livrer au jalon agents.
+- **Cache RAG** : TTL de 300 secondes ; une mise à jour du corpus peut donc servir une réponse
+  en cache jusqu'à expiration. Le cache est best-effort : une erreur Redis est loggée et traitée
+  comme un miss (mais le limiteur de débit reste fail-closed et peut renvoyer `503`).
+- **Recherche hybride** : la pertinence combine plancher sémantique, couverture lexicale et
+  seuils ; le jeu doré de 50 questions passe à 100 % Hit@3, mais un corpus différent demande de
+  recalibrer `RETRIEVAL_*` (valeurs par défaut dans `.env.example`).
+- **Cache du modèle d'embeddings** : `.cache/fastembed` (241 Mo) est ignoré par git ; une CI
+  vierge doit le mettre en cache ou le télécharger avant `pytest` (les tests forcent
+  `EMBEDDING_LOCAL_FILES_ONLY=true` et bloquent toute socket sortante).
+- **Jeton de rafraîchissement** : le socle délivre uniquement le JWT d'accès OAuth2 ; le jeton
+  opaque de rafraîchissement prévu par l'ADR-001 reste à livrer avec la session complète.
+- **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour les
+  jalons suivants ; ils ne peuvent pas être exécutés ici.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

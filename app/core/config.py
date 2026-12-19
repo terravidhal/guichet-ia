@@ -51,10 +51,17 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_cache_dir: str = ".cache/fastembed"
     embedding_dimensions: int = 384
+    embedding_local_files_only: bool = False
 
     corpus_dir: str = "corpus"
+    chunk_max_chars: int = 1200
+    chunk_overlap_chars: int = 200
     retrieval_top_k: int = 6
+    retrieval_candidate_limit: int = 40
     retrieval_min_score: float = 0.20
+    retrieval_supported_min_vector_score: float = 0.35
+    retrieval_min_lexical_coverage: float = 0.34
+    retrieval_strong_vector_score: float = 0.65
     retrieval_rrf_k: int = 60
     retrieval_cache_ttl_seconds: int = 300
 

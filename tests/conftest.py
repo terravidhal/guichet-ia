@@ -134,6 +134,7 @@ def test_settings(base_settings: Settings, test_database_url: str) -> Settings:
         redis_url=base_settings.redis_url,
         auth_jwt_secret="pytest-only-secret-value-32-chars-minimum",
         log_level="WARNING",
+        embedding_local_files_only=True,
         rate_limit_requests_per_minute=600,
         rate_limit_burst=1000,
         seed_agent_email=base_settings.seed_agent_email,

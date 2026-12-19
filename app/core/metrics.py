@@ -19,3 +19,31 @@ RATE_LIMIT_DECISIONS_TOTAL = Counter(
     "Rate limit decisions by outcome.",
     ["outcome"],
 )
+RAG_QUERIES_TOTAL = Counter(
+    "guichet_rag_queries_total",
+    "RAG queries by outcome and cache status.",
+    ["outcome", "cache"],
+)
+RAG_RETRIEVAL_DURATION_SECONDS = Histogram(
+    "guichet_rag_retrieval_duration_seconds",
+    "Hybrid retrieval latency in seconds.",
+)
+RAG_GENERATION_DURATION_SECONDS = Histogram(
+    "guichet_rag_generation_duration_seconds",
+    "Grounded answer generation latency in seconds.",
+    ["llm_mode"],
+)
+RAG_CHUNKS_INDEXED_TOTAL = Counter(
+    "guichet_rag_chunks_indexed_total",
+    "Corpus chunks embedded and indexed.",
+)
+LLM_CALLS_TOTAL = Counter(
+    "guichet_llm_calls_total",
+    "LLM calls by mode and outcome.",
+    ["mode", "outcome"],
+)
+LLM_CALL_DURATION_SECONDS = Histogram(
+    "guichet_llm_call_duration_seconds",
+    "LLM call latency in seconds.",
+    ["mode"],
+)

@@ -6,7 +6,7 @@ MYPY := .venv/bin/mypy
 ALEMBIC := .venv/bin/alembic
 UVICORN := .venv/bin/uvicorn
 
-.PHONY: install dev migrate seed ingest eval test lint
+.PHONY: install dev worker migrate seed ingest ingest-async reindex eval test lint
 
 install:
 	python3 -m venv .venv
@@ -14,6 +14,9 @@ install:
 
 dev:
 	$(UVICORN) app.api.main:app --reload --host 0.0.0.0 --port 8000
+
+worker:
+	$(PYTHON) -m arq app.worker.WorkerSettings
 
 migrate:
 	$(ALEMBIC) upgrade head
@@ -23,6 +26,12 @@ seed:
 
 ingest:
 	$(PYTHON) -m app.rag.ingest
+
+ingest-async:
+	$(PYTHON) -m app.rag.ingest --enqueue
+
+reindex:
+	$(PYTHON) -m app.rag.ingest --force
 
 eval:
 	$(PYTHON) -m app.eval

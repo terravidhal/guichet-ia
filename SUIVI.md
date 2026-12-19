@@ -191,3 +191,119 @@
 - **Redis de test** : les tests utilisent le Redis de `.env.dev` avec des clés uniques ou nettoyées
   (`guichet:rate:...`) ; aucun vidage global n'est fait.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 19 décembre 2026 — Étape 3 : RAG (ingestion, recherche hybride, /ask ancré)
+
+### Fait
+
+- `app/rag/chunking.py` : découpage Markdown déterministe par titres `##`/`###` (titre parent
+  inclus dans le contenu indexé d'une sous-section), sections longues fenêtrées avec
+  chevauchement (`CHUNK_MAX_CHARS=1200`, `CHUNK_OVERLAP_CHARS=200`), ordinals uniques par version.
+- `app/rag/embeddings.py` : embeddings locaux `fastembed`
+  (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions), modèle chargé
+  paresseusement depuis `.cache/fastembed` (241 Mo, déjà téléchargé, ignoré par git), calcul dans
+  un thread pour ne pas bloquer la boucle asyncio, option `EMBEDDING_LOCAL_FILES_ONLY` pour la
+  production et les tests.
+- `app/rag/ingest.py` : ingestion idempotente des 17 documents en **169 chunks** avec embeddings
+  stockés dans `chunks.embedding` (`vector(384)`), `tsvector` français généré, index HNSW/GIN
+  existants utilisés. Calcul des embeddings hors transaction, puis transaction courte par document
+  (archivage de l'ancienne version active, upsert document, remplacement des chunks de la version,
+  activation atomique). `--force` / `make reindex` ré-embedde ; `--enqueue` pousse le job `arq`.
+- `app/rag/retrieval.py` : recherche hybride pgvector (cosinus) + plein texte PostgreSQL
+  (`ts_rank_cd`, requête OR sur lexèmes français après retrait des mots vides), fusion RRF
+  (`RETRIEVAL_RRF_K=60`) et seuils de pertinence : plancher sémantique
+  (`RETRIEVAL_MIN_SCORE=0.20`), plancher sémantique soutenu si appui lexical
+  (`RETRIEVAL_SUPPORTED_MIN_VECTOR_SCORE=0.35`), couverture lexicale minimale
+  (`RETRIEVAL_MIN_LEXICAL_COVERAGE=0.34`), seuil sémantique fort
+  (`RETRIEVAL_STRONG_VECTOR_SCORE=0.65`) ; déduplication par citation, top-k configurable.
+- `app/rag/generator.py` : génération ancrée. Mode `demo` (sans clé) : réponse extractive
+  déterministe composée uniquement de phrases/tableaux des passages retenus, avec citation exacte
+  `[document § section]`. Mode `live` (avec `LLM_API_KEY`) : `langchain-openai` `ChatOpenAI` avec
+  timeout explicite et `max_retries=0`, prompt strict, **vérification post-génération que toutes
+  les citations appartiennent aux passages** ; citation inventée/absente ou échec → erreur
+  `GroundingViolationError`/`AnswerGenerationError` et `503` fail-closed (aucune invention, aucun
+  repli silencieux vers le mode demo). Refus propre français sans passage pertinent.
+- `app/rag/cache.py` : cache Redis des réponses fréquentes, clé SHA-256(question normalisée +
+  modèle + mode LLM + paramètres de retrieval), TTL `RETRIEVAL_CACHE_TTL_SECONDS=300`, best-effort
+  (erreur Redis loggée et traitée comme un miss). La session SQLAlchemy est fermée avant l'appel
+  LLM.
+- `app/rag/service.py`, `app/rag/schemas.py`, `app/api/routes/ask.py` : `POST /ask` authentifié
+  (jeton employé + limiteur de débit), schémas Pydantic v2 `AskRequest`/`AskResponse`, réponse
+  `answer`, `citations`, `sources` (document, titre, section, citation, extrait, scores vecteur,
+  couverture lexicale, RRF), `refused`, `llm_mode`, `cached` ; 503 si génération live indisponible.
+- `app/rag/jobs.py`, `app/worker.py` : job `arq` idempotent `ingest_corpus_job` (trace_id repris du
+  job dans les logs JSON), worker séparé (`WorkerSettings`, Redis settings, concurrence/timeouts/
+  retries depuis la config), `enqueue_ingestion`, cibles `make worker`, `make ingest-async`.
+  Vérifié de bout en bout : `--enqueue` puis `python -m arq app.worker.WorkerSettings --burst` →
+  `documents_skipped=17`.
+- `app/eval.py`, `seed/eval_questions.json` : harnais d'évaluation hors ligne sans LLM (50
+  questions fictives : 42 dans le corpus, 8 refus hors corpus), métriques Hit@1, Hit@3, MRR, taux de
+  refus ; seuils cibles Hit@3 ≥ 0,90 et refus = 1,00.
+- Métriques Prometheus ajoutées : `guichet_rag_queries_total{outcome,cache}`,
+  `guichet_rag_retrieval_duration_seconds`, `guichet_rag_generation_duration_seconds{llm_mode}`,
+  `guichet_rag_chunks_indexed_total`, `guichet_llm_calls_total{mode,outcome}`,
+  `guichet_llm_call_duration_seconds{mode}`.
+- Config : nouveaux réglages `EMBEDDING_LOCAL_FILES_ONLY`, `CHUNK_MAX_CHARS`,
+  `CHUNK_OVERLAP_CHARS`, `RETRIEVAL_CANDIDATE_LIMIT`, `RETRIEVAL_SUPPORTED_MIN_VECTOR_SCORE`,
+  `RETRIEVAL_MIN_LEXICAL_COVERAGE`, `RETRIEVAL_STRONG_VECTOR_SCORE` (valeurs par défaut ajoutées à
+  `.env.example`).
+- Dépendances ajoutées à `pyproject.toml` : `fastembed`, `arq`, `langchain-openai`,
+  `langchain-core` (overrides mypy pour paquets sans stubs suffisants).
+- `docs/DECISIONS.md` complété par l'ADR-019 (découpage, seuils, ancrage, cache, évaluation) ;
+  `README.md` mis à jour (état, endpoints, commandes, architecture, tests, limites).
+- `tests/test_rag.py` : 9 nouveaux tests — découpage/chevauchement ; ingestion idempotente +
+  embeddings 384 + `tsv` ; job `arq` idempotent ; 15 questions du corpus retrouvant la bonne section
+  dans le top 3 ; 6 questions hors corpus sans aucun passage ; `/ask` authentifié, réponse citée,
+  mise en cache Redis, 401/422 ; `/ask` hors corpus refusé et caché ; rejet d'une citation inventée
+  en mode live avec faux appel injecté (sans réseau) ; changement de version archivable sans
+  servir l'ancienne. `tests/test_seed.py` vérifie la présence des chunks.
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests` → `Success: no issues found in 53 source files`
+- `timeout 300 .venv/bin/pytest` → **41 passed** (base de test dédiée, Redis de dev, sockets
+  sortantes bloquées, aucun appel LLM réel).
+- `python -m app.rag.ingest` (dev) : 17 documents / 169 chunks ; seconde exécution :
+  `documents_indexed=0, documents_skipped=17, chunks_indexed=0`.
+- `python -m app.rag.ingest --force` (rejeu après évolution du découpage) : 17 documents / 169
+  chunks ré-indexés.
+- `python -m app.eval` (dev, hors ligne) : `status=ok`, 50 questions, 42 dans le corpus,
+  8 hors corpus, `hit_at_1=0.7381`, `hit_at_3=1.0`, `mrr=0.8571`, `refusal_accuracy=1.0`,
+  aucun échec.
+- Worker `arq` : enqueue puis `python -m arq app.worker.WorkerSettings --burst` exécuté avec
+  succès (job idempotent, logs JSON avec `trace_id`). Un premier essai a révélé un bug de
+  signature (argument `force` passé positionnellement par `arq`) corrigé et retesté.
+- `.env.dev` n'a pas été affiché, modifié ni commité ; aucun secret dans le code, les tests, les
+  logs ou les fichiers ajoutés. `.cache/fastembed` (241 Mo) est ignoré par git.
+
+### Limites, raccourcis et points à connaître
+
+- **Mode live non testé avec un vrai fournisseur** : aucune clé n'est fournie ni cherchée. Le
+  client `langchain-openai` et la validation stricte des citations sont couverts par un faux appel
+  injecté, sans réseau. La résilience complète de l'ADR-006 (retries exponentiels avec jitter,
+  disjoncteur partagé Redis, fournisseur de secours, quotas journaliers, métriques de disjoncteur)
+  n'est **pas encore implémentée** : le mode live utilise un timeout explicite, `max_retries=0`, et
+  échoue en `503` fail-closed. Elle est prévue au jalon agents/LLM.
+- **Cache Redis** : TTL 300 s, donc une mise à jour du corpus peut laisser une réponse en cache
+  jusqu'à 5 minutes ; le cache est une optimisation best-effort (pas de vérité propre). Le
+  limiteur de débit reste fail-closed si Redis est indisponible, donc `/ask` peut renvoyer `503`
+  avant même le cache dans ce cas.
+- **Seuils calibrés sur le corpus actuel** : `RETRIEVAL_*` sont réglables par variables
+  d'environnement ; un autre corpus ou un autre modèle d'embeddings nécessite un ré-étalonnage et
+  `make reindex` (pas de suivi automatique de version de modèle dans `chunks`).
+- **HNSW** : index `vector_cosine_ops` créé par la migration avec `m=16`, `ef_construction=64` ;
+  `hnsw.ef_search` reste au défaut PostgreSQL (40), non modifié par requête.
+- **Modèle local non versionné** : `.cache/fastembed` (241 Mo) est ignoré par git et pré-téléchargé
+  dans cet environnement ; une CI vierge doit mettre ce cache en cache ou le télécharger avant
+  `pytest` (les tests forcent `EMBEDDING_LOCAL_FILES_ONLY=true` et bloquent le réseau).
+- **Ingestion** : un document par transaction courte ; la réindexation complète de 17 documents
+  prend quelques secondes. Le job `arq` est enregistré et testé de bout en bout en mode `--burst` ;
+  l'ordonnancement périodique (cron) et la reprise fine après crash pendant l'embedding ne sont pas
+  ajoutés (le job reste idempotent et rejouable).
+- **Évaluation** : 50 questions fictives couvrant les 17 documents et 8 refus ; le harnais mesure
+  la recherche et le refus, pas encore la précision factuelle des réponses générées ni les
+  métriques d'agents/outils (jalons suivants).
+- **Pas de Docker local** : Docker/compose, GitHub Actions et Kubernetes restent à écrire et ne
+  peuvent être exécutés ici.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

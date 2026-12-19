@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.core.security import verify_password
 from app.db.models import (
     Agency,
+    Chunk,
     Client,
     Document,
     Employee,
@@ -98,6 +99,10 @@ async def test_corpus_registration_is_idempotent(
                 .where(Document.status == "active")
             )
             assert active == 17
+            chunk_count = await session.scalar(
+                select(func.count()).select_from(Chunk)
+            )
+            assert int(chunk_count or 0) >= 17
             document = await session.get(Document, ("01-reglement-paris-hippiques", "3.2"))
             assert document is not None
             assert document.status == "active"

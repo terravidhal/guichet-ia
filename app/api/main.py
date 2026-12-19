@@ -12,13 +12,16 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 
 from app.api.middleware import ObservabilityMiddleware
-from app.api.routes import auth, health
+from app.api.routes import ask, auth, health
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
 from app.core.redis import close_redis, create_redis
 from app.core.telemetry import setup_telemetry
 from app.db.session import create_db_engine, create_session_factory
+from app.rag.cache import RagAnswerCache
+from app.rag.embeddings import LocalEmbedder
+from app.rag.service import RagService
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,10 +51,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             requests_per_minute=app_settings.rate_limit_requests_per_minute,
             burst=app_settings.rate_limit_burst,
         )
+        embedder = LocalEmbedder(app_settings)
+        rag_service = RagService(
+            app_settings,
+            session_factory,
+            embedder,
+            RagAnswerCache(redis_client, app_settings),
+        )
         app.state.engine = engine
         app.state.session_factory = session_factory
         app.state.redis = redis_client
         app.state.rate_limiter = rate_limiter
+        app.state.embedder = embedder
+        app.state.rag_service = rag_service
         try:
             yield
         finally:
@@ -73,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(ask.router)
     app.add_api_route(
         app_settings.metrics_path,
         health.metrics_endpoint,

@@ -478,3 +478,71 @@ worker `arq` au jalon exploitation ; la migration est testée en upgrade → dow
 les index critiques sont présents.
 
 **Vérification.** `tests/test_audit.py`, `tests/test_migrations_schema.py`, `tests/test_seed.py`.
+
+## ADR-019 — Mise en œuvre du RAG : découpage, seuil, ancrage et cache
+
+**Contexte.** Le jalon RAG doit répondre en français uniquement à partir du corpus fictif, citer la
+bonne section, refuser proprement le hors-corpus, rester utilisable sans clé LLM et ne jamais tenir
+de connexion PostgreSQL pendant un calcul d'embedding ou un appel LLM.
+
+**Décision.** Le corpus est découpé de façon déterministe par titres `##`/`###`
+(`app/rag/chunking.py`) : le titre parent est conservé dans le contenu indexé d'une sous-section,
+ce qui rend les questions FAQ et les tableaux retrouvables par le plein texte ; les sections de
+plus de `CHUNK_MAX_CHARS` (1 200) sont découpées en fenêtres avec `CHUNK_OVERLAP_CHARS` (200) de
+chevauchement. Les chunks ont un ordinal unique par `(document_id, document_version)` et sont
+embeddés par `fastembed` local (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`,
+384 dimensions) depuis `.cache/fastembed`, en mode `local_files_only` en production et dans les
+tests. L'ingestion par défaut est idempotente (empreinte SHA-256 + présence des chunks) ; `--force`
+/ `make reindex` remplace les chunks actifs, et un job `arq` (`ingest_corpus_job`) permet de la
+déporter dans le worker séparé (`make worker`, `make ingest-async`). Chaque écriture de document
+archive l'ancienne version, remplace les chunks de la version cible et l'active dans une même
+transaction courte, après le calcul des embeddings hors transaction.
+
+La recherche (`app/rag/retrieval.py`) combine le cosinus pgvector (index HNSW) et `ts_rank_cd`
+sur le `tsvector` français généré (index GIN), avec `RETRIEVAL_CANDIDATE_LIMIT` candidats par voie
+et fusion RRF de paramètre `RETRIEVAL_RRF_K`. Avant fusion, les mots vides français de question
+sont retirés pour construire une requête lexicale en OR et calculer la couverture de lexèmes
+réellement stemmés par PostgreSQL. Un passage n'est retenu que si `vector_score >=
+RETRIEVAL_MIN_SCORE` et que (couverture lexicale >= `RETRIEVAL_MIN_LEXICAL_COVERAGE` et
+`vector_score >= RETRIEVAL_SUPPORTED_MIN_VECTOR_SCORE`) ou `vector_score >=
+RETRIEVAL_STRONG_VECTOR_SCORE`. Les sections candidates sont dédupliquées avant de garder
+`RETRIEVAL_TOP_K` passages. Ce double garde-fou évite qu'un mot commun (« Paris » vs « paris
+sportifs ») fasse accepter une question hors corpus malgré une similarité moyenne.
+
+La génération (`app/rag/generator.py`) ne voit que les passages retenus. Sans clé, le faux LLM
+déterministe sélectionne des phrases/tableaux des passages (jamais du texte hors corpus) et
+accompagne chaque extrait de sa citation exacte `[document_id § section]`. Avec une clé,
+`LiveAnswerGenerator` (LangChain `ChatOpenAI`, timeout explicite, `max_retries=0`) reçoit un prompt
+strict et vérifie après coup que chaque citation `[doc § section]` appartient à l'ensemble des
+passages ; une citation inconnue ou une réponse sans citation lève `GroundingViolationError` et
+`/ask` renvoie `503` (fail-closed, aucune invention). Les retries exponentiels, le disjoncteur
+partagé Redis, le fournisseur de secours et les quotas journaliers de l'ADR-006 restent à livrer
+au jalon agents ; ce point est signalé dans `SUIVI.md` et le README. Sans passage pertinent, la
+réponse est un refus français explicite (`refused=true`, `citations=[]`, `sources=[]`).
+
+Le cache Redis (`app/rag/cache.py`) stocke la réponse sérialisée sous une clé SHA-256 de la
+question normalisée et des paramètres de retrieval/modèle, avec `RETRIEVAL_CACHE_TTL_SECONDS`
+(300 s). C'est une optimisation partagée entre instances, sans valeur de vérité : une erreur Redis
+est loggée et traitée comme un miss. Le service ouvre une session SQLAlchemy uniquement pour la
+recherche puis la ferme avant la génération LLM. `POST /ask` est authentifié par le jeton employé
+courant, passe par le limiteur de débit existant et expose `llm_mode`, `cached`, `refused`,
+`citations` et des `sources` avec extrait et scores.
+
+**Alternatives écartées.** Découpage naïf par nombre de caractères (perte des titres et des
+tableaux) ; recherche vectorielle seule (montants et références exacts moins fiables) ; seuil
+uniquement sur le score RRF (échelle dépendante de k et du nombre de listes) ; génération LLM libre
+sans vérification des citations (risque d'invention) ; cache en mémoire par instance (incompatible
+multi-instances) ; appel LLM dans la même transaction que la recherche SQL.
+
+**Conséquences.** Un changement de modèle d'embeddings ou de découpage impose `make reindex` (ou un
+job `arq` avec `force=True`), sans changer le schéma. Le jeu doré
+`seed/eval_questions.json` (42 questions du corpus + 8 refus) s'exécute hors ligne sans LLM via
+`make eval`. Un corpus différent nécessite de recalibrer les seuils `RETRIEVAL_*` documentés dans
+`.env.example`.
+
+**Vérification.** `tests/test_rag.py` : découpage avec chevauchement, ingestion idempotente et
+embeddings 384 dimensions, job `arq` idempotent, 15 questions retrouvant la bonne section dans le
+top 3, 6 questions hors corpus refusées avant génération, `/ask` authentifié avec citations
+vérifiées et cache Redis, nouvelle version de document archivant l'ancienne sans la servir, rejet
+d'une citation inventée en mode live sans réseau. `make eval` : Hit@3 = 1,00, MRR = 0,86, taux de
+refus hors corpus = 1,00.

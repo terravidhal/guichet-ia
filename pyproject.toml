@@ -26,6 +26,10 @@ dependencies = [
     "opentelemetry-sdk>=1.29,<2",
     "opentelemetry-exporter-otlp-proto-grpc>=1.29,<2",
     "opentelemetry-instrumentation-sqlalchemy>=0.50b0,<1",
+    "fastembed>=0.4,<0.8",
+    "arq>=0.26,<1",
+    "langchain-openai>=0.2,<1",
+    "langchain-core>=0.3,<1",
 ]
 
 [project.optional-dependencies]
@@ -81,4 +85,20 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "opentelemetry.instrumentation.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "fastembed.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "arq.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "langchain_openai.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "langchain_core.*"
 ignore_missing_imports = true
