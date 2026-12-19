@@ -1,0 +1,23 @@
+[
+  {
+    "email": "agent@paridemo.test",
+    "full_name": "Nadia Perrin",
+    "role": "agent_support",
+    "agency_id": "AG-IDF-01",
+    "credential_key": "agent"
+  },
+  {
+    "email": "superviseur@paridemo.test",
+    "full_name": "Marc Delaunay",
+    "role": "superviseur_support",
+    "agency_id": "AG-IDF-01",
+    "credential_key": "supervisor"
+  },
+  {
+    "email": "admin@paridemo.test",
+    "full_name": "Sophie Marchand",
+    "role": "admin",
+    "agency_id": null,
+    "credential_key": "admin"
+  }
+]

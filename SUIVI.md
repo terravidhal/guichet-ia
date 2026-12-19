@@ -106,3 +106,88 @@
    `mypy` strict.
 7. Dockerfile multi-étapes non-root, `docker compose`, workflow GitHub Actions, manifests
    Kubernetes, `README.md` orienté recruteur et scénario de démo final.
+
+## 19 décembre 2026 — Étape 2 : socle applicatif
+
+### Fait
+
+- Squelette Python 3.12 : `pyproject.toml` (dépendances socle + dev, pytest asyncio, ruff, mypy
+  strict), `.venv/` créé avec `python3 -m venv .venv` et installations via `.venv/bin/pip`.
+- `app/core/config.py` : `Settings` Pydantic v2 chargé depuis l'environnement et `.env.dev` (ou
+  `.env`), secrets en `SecretStr`, `llm_mode` (`demo` sans `LLM_API_KEY`, `live` sinon), refus d'un
+  `AUTH_JWT_SECRET` factice en production, normalisation d'une URL PostgreSQL `+psycopg` vers
+  `postgresql+asyncpg` sans modifier `.env.dev`.
+- `app/core/` : Argon2id + JWT HS256 (`security.py`, scopes `agent`/`superviseur`/`admin` dérivés
+  du rôle), logs JSON structurés avec `trace_id`/`span_id`/`request_id` et rédaction PII
+  (`logging.py`), OpenTelemetry + export OTLP optionnel (`telemetry.py`), métriques Prometheus
+  (`metrics.py`), client Redis async (`redis.py`), limiteur token bucket Lua atomique
+  (`rate_limit.py`), client Redis et `observability`.
+- `app/guardrails/redaction.py` : masquage e-mails, IBAN, cartes, téléphones, jetons et clés
+  sensibles récursives ; utilisé par les logs, l'audit et l'endpoint d'audit.
+- `app/db/` : `base.py`, `models.py` (agences, employés, clients, tickets CRM, paiements ERP,
+  documents, chunks `vector(384)` + `tsvector` généré, conversations/messages, demandes
+  d'approbation, `audit_events` partitionnée), `session.py` (moteur asyncpg + pool borné +
+  timeouts `statement_timeout`/`lock_timeout`), `seed.py` (upsert idempotent agences/employés/
+  clients/tickets/paiements, hashes Argon2id, UUID déterministes pour les employés).
+- `seed/agencies.json` et `seed/employees.json` ajoutés (aucun mot de passe en clair) ; les
+  mots de passe de démo sont dans `.env.example`, `.env.example` complété avec les variables
+  `SEED_*`, et repris dans le `README.md`.
+- `app/db/migrations/0001_initial.py` : schéma complet, extension `vector`, index HNSW et GIN par
+  `CREATE INDEX CONCURRENTLY` en `autocommit_block`, index uniques partiels (document actif,
+  approbations en attente), `audit_events` partitionnée par mois + partition par défaut + trigger
+  append-only, downgrade complet. `alembic.ini` et `app/db/migrations/env.py` (moteur async).
+- `app/audit/service.py` : chaînage SHA-256 sous `pg_advisory_xact_lock`, payload expurgé,
+  `verify_audit_chain`.
+- `app/api/` : `main.py` (factory FastAPI, lifespan moteur/session/Redis/limiteur, révision Alembic
+  attendue), middleware ASGI (traceparent OTel, `x-request-id`/`x-trace-id`, logs d'accès JSON,
+  métriques HTTP), `deps.py` (JWT + employé relu en base + scopes recalculés + rate limiting par
+  utilisateur), routes `/health`, `/health/live`, `/health/ready` (DB + Redis + révision Alembic,
+  `503` si dégradé), `/metrics`, `/auth/token` (OAuth2 mot de passe, audit succès/échec, rate
+  limiting par IP), `/auth/me`.
+- `app/rag/ingest.py` : parsing du frontmatter YAML, SHA-256, versionnement actif des 17 documents
+  du corpus (idempotent). `app/eval.py` : point d'entrée explicite indiquant que le jeu doré et les
+  métriques d'évaluation arrivent au jalon RAG.
+- `Makefile` : `install`, `dev`, `migrate`, `seed`, `ingest`, `eval`, `test`, `lint`.
+- `tests/` : 32 tests — configuration, sécurité (Argon2/JWT/scopes), rédaction, rate limiting
+  Redis (burst/refus/fail-closed), audit chaîné/append-only/partitionnement, seed et corpus
+  idempotents, santé/readiness/metrics, flux OAuth2 complet, 401/400, 429 par utilisateur,
+  readiness `503` Redis coupé, schéma/index/partition et cycle migration upgrade → downgrade →
+  upgrade. Base de test dédiée `guichet_ia_test` créée/migrée/supprimée par session ; sockets
+  sortantes hors loopback bloquées.
+- `README.md` rédigé (présentation honnête du jalon, démarrage, comptes de démo, endpoints,
+  architecture, tests, limites) et `docs/DECISIONS.md` complété par les ADR-016 (auth/scopes),
+  ADR-017 (rate limiting Redis) et ADR-018 (audit/migrations/base de test).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests` → `Success: no issues found in 42 source files`
+- `timeout 240 .venv/bin/pytest` → `32 passed` (réseau externe bloqué, aucun appel LLM)
+- `alembic upgrade head` exécuté sur la base de dev ; `app.db.seed` exécuté deux fois de suite
+  (mêmes comptes 8/3/10/10/19, aucun doublon) ; `app.rag.ingest` exécuté deux fois (17 documents
+  enregistrés puis 17 ignorés).
+- Migration testée par pytest en upgrade → downgrade base → upgrade sur une base temporaire.
+- `.env.dev` n'a jamais été affiché ni modifié ; seuls ses noms de variables, schéma, hôte, port et
+  nom de base ont été inspectés pour diagnostiquer la normalisation `+psycopg` → `+asyncpg` et la
+  disponibilité de `vector`/Redis. Aucun secret dans les fichiers ajoutés ou les logs.
+
+### Limites, raccourcis et points à connaître
+
+- **Ingestion partielle** : `make ingest` enregistre les métadonnées et SHA-256 des 17 documents
+  dans `documents` (version active) ; le découpage en chunks, les embeddings `fastembed` locaux et
+  la recherche hybride ne sont pas encore implémentés (jalon RAG suivant). Les tables `chunks`
+  (vecteur 384, `tsvector`, index HNSW/GIN) sont déjà en place.
+- **Évaluation non disponible** : `make eval` l'indique explicitement ; le jeu doré de 50 questions
+  et le harnais de mesure arrivent avec le jalon RAG/agents.
+- **Jeton de rafraîchissement** : le socle délivre uniquement le JWT d'accès OAuth2 ; le jeton
+  opaque de rafraîchissement prévu par l'ADR-001 reste à livrer avec la session complète.
+- **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour les
+  jalons suivants ; ils ne peuvent pas être exécutés ici.
+- **Aucune clé LLM** : le mode `demo` est le seul chemin testé ; aucun appel réseau LLM n'est
+  effectué, aucune clé n'a été cherchée sur le serveur.
+- **Base de test** : `pytest` crée la base `guichet_ia_test` (l'utilisateur de dev a le droit
+  `CREATEDB`), l'utilise et la supprime ; en CI, `TEST_DATABASE_URL` peut pointer vers une base
+  dédiée existante (migrations appliquées par la fixture).
+- **Redis de test** : les tests utilisent le Redis de `.env.dev` avec des clés uniques ou nettoyées
+  (`guichet:rate:...`) ; aucun vidage global n'est fait.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

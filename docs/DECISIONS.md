@@ -395,3 +395,86 @@ le jeu doré. Toute référence de document dans une réponse est vérifiable.
 **Vérification.** Validation JSON du seed et du frontmatter ; test de cohérence des références et
 des montants ; test que le seed est rejouable sans doublon ; test de SHA-256 du corpus ; scan
 confirmant l'absence d'IBAN complet ou de secret.
+
+## ADR-016 — Socle d'authentification : Argon2id, JWT courts et scopes recalculés
+
+**Contexte.** Le socle doit livrer une authentification exploitable en production multi-instances
+sans session serveur en mémoire, tout en préparant la matrice de rôles et les approbations 4 yeux.
+
+**Décision.** Les mots de passe sont hachés avec **Argon2id** (`argon2-cffi`) et les hashes seuls
+sont stockés. `POST /auth/token` implémente le flux mot de passe OAuth2 (`OAuth2PasswordRequestForm`)
+et délivre un **JWT HS256** court (`AUTH_ACCESS_TOKEN_TTL_SECONDS`, 15 min par défaut) avec `sub`,
+`email`, `role`, `agency_id`, `scopes`, `iss`, `aud`, `iat`, `exp`, `jti`. Les scopes grossiers sont
+`agent`, `superviseur`, `admin`, dérivés du rôle (`ROLE_SCOPES` dans `app/core/security.py`). Toute
+requête protégée relit l'employé en base et **recalcule ses scopes** : les permissions effectives
+sont l'intersection des scopes du jeton et des scopes actuels du rôle, afin qu'un changement de rôle
+ou une désactivation s'applique immédiatement. Les échecs de connexion sont audités (empreinte
+d'e-mail tronquée, sans PII en clair) et soumis au rate limiting par IP. Le jeton de rafraîchissement
+opaque reste prévu pour le jalon API complète ; aucun secret par défaut n'est accepté en production
+(`AUTH_JWT_SECRET` factice refusé).
+
+**Alternatives écartées.** Sessions serveur en mémoire (incompatibles multi-instances) ; JWT longs
+sans relire la base (révocation trop lente) ; bcrypt (Argon2id est l'état de l'art recommandé) ;
+scopes auto-déclarés par le client (élévation de privilèges).
+
+**Conséquences.** L'API reste sans état ; une requête protégée coûte une lecture employé par clé
+primaire et une vérification de jeton. Les tests couvrent signature, expiration, mauvais secret,
+scopes demandés invalides et désactivation par recalcul côté serveur.
+
+**Vérification.** `tests/test_security.py`, `tests/test_health_auth.py` (flux token, `/auth/me`,
+401, 400 sur scope non autorisé).
+
+## ADR-017 — Limiteur de débit Redis : token bucket atomique et fail-closed
+
+**Contexte.** La protection doit être partagée entre instances et résister à un poste interne
+compromis ou à une boucle d'agent, sans dépendre de l'horloge locale d'une instance.
+
+**Décision.** Un script **Lua atomique** implémente un token bucket par clé Redis
+(`guichet:rate:{scope}:{subject}`) : capacité `RATE_LIMIT_BURST`, recharge
+`RATE_LIMIT_REQUESTS_PER_MINUTE` par minute, horodatage fourni par `redis.call('TIME')`. Les routes
+authentifiées utilisent la clé `api:{employee_id}` (limite par utilisateur, cohérente entre
+instances) ; `/auth/token` utilise `auth:ip:{client_ip}`. Chaque réponse porte `RateLimit-Limit`,
+`RateLimit-Remaining`, `RateLimit-Reset` ; un refus renvoie `429` avec `Retry-After`. Une
+indisponibilité Redis lève `RateLimitBackendError` et renvoie `503` (fail-closed) plutôt que de
+laisser passer le trafic ; `/health/ready` échoue aussi. Les décisions sont comptées dans la métrique
+Prometheus `guichet_rate_limit_decisions_total`.
+
+**Alternatives écartées.** Compteur en mémoire (contournable en changeant d'instance) ; fenêtre
+fixe simple (effets de bord aux frontières) ; laisser passer en cas de panne Redis (contournement
+silencieux).
+
+**Conséquences.** Un pic court est absorbé jusqu'à la capacité du burst puis le débit soutenu est
+limité. Les tests nettoient leurs clés Redis et vérifient burst, refus, isolation par sujet et
+fail-closed.
+
+**Vérification.** `tests/test_rate_limit.py`, `tests/test_health_auth.py` (429 et en-têtes).
+
+## ADR-018 — Mise en œuvre initiale de l'audit et du socle base de données
+
+**Contexte.** Le socle doit rendre les décisions traçables et prouver la compatibilité des
+migrations avec les exigences de production (partitionnement, index concurrents, chaînage).
+
+**Décision.** `audit_events` est créée partitionnée par mois (`RANGE (created_at)`) avec partitions
+initiales et partition par défaut, index trace/acteur et BRIN sur la date ; un trigger refuse
+`UPDATE`/`DELETE`. `record_audit_event` prend un verrou consultatif transactionnel
+(`pg_advisory_xact_lock`), lit le dernier `event_hash` puis calcule
+`sha256(prev_hash | payload canonique expurgé | created_at ISO)` ; `verify_audit_chain` recalcule
+toute la chaîne. Le payload est expurgé par `guardrails/redaction.py` avant stockage. La migration
+`0001_initial` crée l'extension `vector`, la colonne `vector(384)`, la colonne générée
+`tsvector('french', content)`, les index HNSW/GIN en `CREATE INDEX CONCURRENTLY` hors transaction,
+et les index uniques partiels (version active de document, approbations en attente). `Settings`
+normalise une URL PostgreSQL fournie avec un autre pilote (`postgresql+psycopg://`) vers
+`postgresql+asyncpg://` pour que `.env.dev` reste utilisable sans être modifié ni affiché. Les
+tests créent une base dédiée `guichet_ia_test` par la session et bloquent les sockets sortantes
+hors loopback.
+
+**Alternatives écartées.** `create_all` au démarrage (pas d'historique ni de maîtrise des index) ;
+table d'audit non partitionnée (croissance et purge coûteuses) ; trigger/chaînage appliqués
+uniquement en Python (contournables par SQL direct) ; tests sur la base de démo (risque de
+pollution).
+
+**Conséquences.** Les partitions futures et la purge/archivage après 5 ans seront pilotés par le
+worker `arq` au jalon exploitation ; la migration est testée en upgrade → downgrade → upgrade et
+les index critiques sont présents.
+
+**Vérification.** `tests/test_audit.py`, `tests/test_migrations_schema.py`, `tests/test_seed.py`.

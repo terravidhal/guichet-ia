@@ -1,0 +1,58 @@
+[
+  {
+    "id": "AG-IDF-01",
+    "name": "Paris Opéra",
+    "region": "Île-de-France",
+    "extended_hours": true,
+    "status": "open"
+  },
+  {
+    "id": "AG-ARA-01",
+    "name": "Lyon Part-Dieu",
+    "region": "Auvergne-Rhône-Alpes",
+    "extended_hours": false,
+    "status": "open"
+  },
+  {
+    "id": "AG-ARA-02",
+    "name": "Grenoble Centre",
+    "region": "Auvergne-Rhône-Alpes",
+    "extended_hours": false,
+    "status": "open"
+  },
+  {
+    "id": "AG-GE-01",
+    "name": "Strasbourg Kléber",
+    "region": "Grand Est",
+    "extended_hours": false,
+    "status": "open"
+  },
+  {
+    "id": "AG-HDF-01",
+    "name": "Lille Centre",
+    "region": "Hauts-de-France",
+    "extended_hours": false,
+    "status": "open"
+  },
+  {
+    "id": "AG-NA-01",
+    "name": "Bordeaux Mériadeck",
+    "region": "Nouvelle-Aquitaine",
+    "extended_hours": false,
+    "status": "open"
+  },
+  {
+    "id": "AG-OCC-01",
+    "name": "Toulouse Capitole",
+    "region": "Occitanie",
+    "extended_hours": false,
+    "status": "open"
+  },
+  {
+    "id": "AG-PACA-01",
+    "name": "Marseille Vieux-Port",
+    "region": "Provence-Alpes-Côte d'Azur",
+    "extended_hours": false,
+    "status": "open"
+  }
+]
