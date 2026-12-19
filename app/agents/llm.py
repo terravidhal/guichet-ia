@@ -25,16 +25,25 @@ from app.agents.heuristics import (
 )
 from app.agents.state import AgentName, AgentState, Category
 from app.core.config import Settings
+from app.core.tokens import estimate_tokens, usage_from_response
+from app.guardrails.redaction import redact_text
 
 logger = logging.getLogger(__name__)
 
 
-class RouteDecision(BaseModel):
+class RoutePayload(BaseModel):
+    """Structured output contract sent to the live router LLM."""
+
     model_config = ConfigDict(extra="forbid")
 
     category: Category
     confidence: float = Field(ge=0.0, le=1.0)
     reason: str = Field(default="", max_length=300)
+
+
+class RouteDecision(RoutePayload):
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class AgentDecision(BaseModel):
@@ -43,6 +52,8 @@ class AgentDecision(BaseModel):
     tool_name: str | None = None
     arguments: dict[str, Any] = Field(default_factory=dict)
     finish: bool = False
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class AgentBrain(Protocol):
@@ -140,6 +151,12 @@ ROUTER_KEYWORDS: dict[Category, tuple[tuple[str, int], ...]] = {
         ("limite de mise", 3),
         ("limites personnelles", 3),
         ("detresse", 4),
+        ("idees noires", 4),
+        ("dettes", 3),
+        ("perdu tout", 4),
+        ("perds tout", 4),
+        ("je joue trop", 4),
+        ("besoin de jouer", 3),
         ("se refaire", 3),
         ("perte de controle", 3),
         ("addiction", 4),
@@ -163,6 +180,12 @@ ROUTER_KEYWORDS: dict[Category, tuple[tuple[str, int], ...]] = {
         ("programme python", 4),
         ("football hier", 3),
         ("actualite", 2),
+        ("traduis", 4),
+        ("traduction", 4),
+        ("histoire drole", 3),
+        ("cocktail", 4),
+        ("voyage", 3),
+        ("quelle heure", 3),
     ),
 }
 
@@ -187,11 +210,17 @@ class DemoBrain:
         ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
         best_category, best_score = ranked[0]
         second_score = ranked[1][1] if len(ranked) > 1 else 0
+        prompt_text = message + "\n".join(
+            str(item.get("content", "")) for item in history
+        )
         if best_score <= 0:
+            reason = "aucun signal de catégorie"
             return RouteDecision(
                 category=Category.INFORMATION,
                 confidence=0.0,
-                reason="aucun signal de catégorie",
+                reason=reason,
+                input_tokens=estimate_tokens(prompt_text),
+                output_tokens=estimate_tokens(reason),
             )
         if best_category is Category.HORS_SUJET:
             confidence = round(min(0.95, 0.5 + 0.1 * best_score), 3)
@@ -199,10 +228,13 @@ class DemoBrain:
             base = min(0.95, 0.45 + 0.08 * best_score)
             dominance = 1.0 - 0.5 * min(1.0, second_score / best_score)
             confidence = round(max(0.0, min(0.95, base * dominance)), 3)
+        reason = f"score={best_score},second={second_score}"
         return RouteDecision(
             category=best_category,
             confidence=confidence,
-            reason=f"score={best_score},second={second_score}",
+            reason=reason,
+            input_tokens=estimate_tokens(prompt_text),
+            output_tokens=estimate_tokens(f"{best_category.value} {reason}"),
         )
 
     async def next_step(
@@ -211,6 +243,27 @@ class DemoBrain:
         state: AgentState,
         allowed_tools: list[str],
         tool_schemas: list[dict[str, Any]],
+    ) -> AgentDecision:
+        decision = await self._next_step_decision(agent, state, allowed_tools)
+        prompt_text = (
+            str(state.get("message", ""))
+            + json.dumps(state.get("history", [])[-6:], ensure_ascii=False)
+            + json.dumps(
+                state.get("tool_history", [])[-6:], ensure_ascii=False, default=str
+            )
+        )
+        return decision.model_copy(
+            update={
+                "input_tokens": estimate_tokens(prompt_text),
+                "output_tokens": estimate_tokens(decision.model_dump_json()),
+            }
+        )
+
+    async def _next_step_decision(
+        self,
+        agent: AgentName,
+        state: AgentState,
+        allowed_tools: list[str],
     ) -> AgentDecision:
         message = state.get("message", "")
         normalized = normalize(message)
@@ -368,25 +421,52 @@ class LiveBrain:
             "baisse la confiance. Réponds en JSON structuré."
         )
         transcript = "\n".join(
-            f"{item.get('author', 'employe')}: {item.get('content', '')}"
+            f"{item.get('author', 'employe')}: {redact_text(str(item.get('content', '')))}"
             for item in history[-6:]
         )
+        safe_message = redact_text(message)
         human = (
-            f"Historique:\n{transcript}\n\nDemande actuelle:\n{message}"
+            f"Historique:\n{transcript}\n\nDemande actuelle:\n{safe_message}"
             if transcript
-            else message
+            else safe_message
         )
         try:
-            structured = self._llm().with_structured_output(RouteDecision)
-            result = await asyncio.wait_for(
+            structured = self._llm().with_structured_output(
+                RoutePayload, include_raw=True
+            )
+            raw: Any = await asyncio.wait_for(
                 structured.ainvoke(
                     [SystemMessage(content=system), HumanMessage(content=human)]
                 ),
                 timeout=self._settings.llm_timeout_seconds,
             )
-            if isinstance(result, RouteDecision):
-                return result
-            return RouteDecision.model_validate(result)
+            raw_message: Any = None
+            if isinstance(raw, dict):
+                if raw.get("parsing_error") is not None:
+                    raise AgentLLMError("Router LLM returned invalid payload")
+                parsed: Any = raw.get("parsed")
+                raw_message = raw.get("raw")
+            else:
+                parsed = raw
+            payload = (
+                parsed
+                if isinstance(parsed, RoutePayload)
+                else RoutePayload.model_validate(parsed)
+            )
+            input_tokens, output_tokens = usage_from_response(raw_message)
+            if input_tokens == 0:
+                input_tokens = estimate_tokens(system + human)
+            if output_tokens == 0:
+                output_tokens = estimate_tokens(payload.model_dump_json())
+            return RouteDecision(
+                category=payload.category,
+                confidence=payload.confidence,
+                reason=payload.reason,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+        except AgentLLMError:
+            raise
         except Exception as exc:
             logger.warning(
                 "agent_router_llm_failed",
@@ -413,15 +493,18 @@ class LiveBrain:
             "jamais une exécution immédiate. N'invente aucun montant ni identifiant. "
             "Quand les informations nécessaires sont réunies, ne demande plus d'outil."
         )
-        observations = json.dumps(
-            state.get("tool_history", [])[-6:], ensure_ascii=False, default=str
+        observations = redact_text(
+            json.dumps(
+                state.get("tool_history", [])[-6:], ensure_ascii=False, default=str
+            )
         )
         history = "\n".join(
-            f"{item.get('author', 'employe')}: {item.get('content', '')}"
+            f"{item.get('author', 'employe')}: {redact_text(str(item.get('content', '')))}"
             for item in state.get("history", [])[-6:]
         )
+        safe_message = redact_text(str(state.get("message", "")))
         human = (
-            f"Demande: {state.get('message', '')}\n"
+            f"Demande: {safe_message}\n"
             f"Client: {state.get('client_id')}\nTicket: {state.get('ticket_id')}\n"
             f"Catégorie: {state.get('category')}\n"
             f"Historique:\n{history}\n"
@@ -441,17 +524,37 @@ class LiveBrain:
                 extra={"agent": agent.value, "error_type": type(exc).__name__},
             )
             raise AgentLLMError("Agent LLM unavailable") from exc
+        input_tokens, output_tokens = usage_from_response(response)
+        if input_tokens == 0:
+            input_tokens = estimate_tokens(system + "\n" + human)
         raw_calls = getattr(response, "tool_calls", None) or []
         if not raw_calls:
-            return AgentDecision(finish=True)
+            if output_tokens == 0:
+                output_tokens = estimate_tokens(str(getattr(response, "content", "")))
+            return AgentDecision(
+                finish=True,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
         first = raw_calls[0]
         name = str(first.get("name", ""))
         arguments = first.get("args", {})
         if not isinstance(arguments, dict):
             arguments = {}
+        if output_tokens == 0:
+            output_tokens = estimate_tokens(json.dumps(first, ensure_ascii=False, default=str))
         if name not in allowed_tools:
-            return AgentDecision(finish=True)
-        return AgentDecision(tool_name=name, arguments=arguments)
+            return AgentDecision(
+                finish=True,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+        return AgentDecision(
+            tool_name=name,
+            arguments=arguments,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
 
 
 class AgentLLMError(Exception):

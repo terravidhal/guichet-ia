@@ -20,11 +20,11 @@ router = APIRouter(tags=["rag"])
 async def ask(
     payload: AskRequest,
     request: Request,
-    _employee: CurrentEmployee,
+    employee: CurrentEmployee,
 ) -> AskResponse:
     service = cast(RagService, request.app.state.rag_service)
     try:
-        result = await service.ask(payload.question)
+        result = await service.ask(payload.question, actor=str(employee.id))
     except AnswerGenerationError as exc:
         logger.error(
             "rag_generation_unavailable", extra={"error_type": type(exc).__name__}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select, text
@@ -79,6 +79,45 @@ async def record_audit_event(
     session.add(event)
     await session.flush()
     return event
+
+
+async def list_audit_events(
+    session: AsyncSession,
+    *,
+    trace_id: str | None = None,
+    actor: str | None = None,
+    action: str | None = None,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[AuditEvent]:
+    """Read audit events (newest first) with bounded pagination and filters."""
+    bounded_limit = max(1, min(limit, 200))
+    bounded_offset = max(0, offset)
+    query = select(AuditEvent)
+    if trace_id:
+        query = query.where(AuditEvent.trace_id == trace_id)
+    if actor:
+        query = query.where(AuditEvent.actor == actor)
+    if action:
+        query = query.where(AuditEvent.action == action)
+    if subject_type:
+        query = query.where(AuditEvent.subject_type == subject_type)
+    if subject_id:
+        query = query.where(AuditEvent.subject_id == subject_id)
+    if since is not None:
+        query = query.where(AuditEvent.created_at >= since)
+    if until is not None:
+        query = query.where(AuditEvent.created_at <= until)
+    result = await session.execute(
+        query.order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .limit(bounded_limit)
+        .offset(bounded_offset)
+    )
+    return list(result.scalars())
 
 
 async def verify_audit_chain(session: AsyncSession) -> bool:

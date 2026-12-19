@@ -88,7 +88,22 @@ async def test_expected_tables_and_indexes_exist(db_session: AsyncSession) -> No
     assert relkind_value == "p"
 
     revision = await db_session.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "0002_agents"
+    assert revision == "0003_guardrails_trace"
+
+    raw_run_columns: list[object] = list(
+        (
+            await db_session.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'agent_runs'"
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    run_columns = {str(name) for name in raw_run_columns}
+    assert {"input_tokens", "output_tokens"}.issubset(run_columns)
 
 
 def _run_alembic(database_url: str, *args: str) -> None:
@@ -144,10 +159,10 @@ def test_migration_upgrade_downgrade_upgrade_roundtrip(
             finally:
                 await connection.close()
 
-        assert asyncio.run(_checks(after_downgrade=False)) == "0002_agents"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0003_guardrails_trace"
         _run_alembic(test_url, "downgrade", "base")
         assert asyncio.run(_checks(after_downgrade=True)) is None
         _run_alembic(test_url, "upgrade", "head")
-        assert asyncio.run(_checks(after_downgrade=False)) == "0002_agents"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0003_guardrails_trace"
     finally:
         asyncio.run(_admin(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)'))

@@ -18,7 +18,7 @@ from app.agents.llm import build_brain
 from app.agents.service import AgentService
 from app.agents.tools import ToolRegistry
 from app.api.middleware import ObservabilityMiddleware
-from app.api.routes import approvals, ask, auth, chat, health
+from app.api.routes import approvals, ask, audit, auth, chat, health
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
@@ -113,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ask.router)
     app.include_router(chat.router)
     app.include_router(approvals.router)
+    app.include_router(audit.router)
     app.add_api_route(
         app_settings.metrics_path,
         health.metrics_endpoint,

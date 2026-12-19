@@ -103,6 +103,11 @@ class AgentState(TypedDict, total=False):
     ticket_id: str | None
     client_id: str | None
     injection_detected: bool
+    pii_types_masked: list[str]
+    manipulation_reasons: list[str]
+    gambling_support: bool
+    input_tokens: int
+    output_tokens: int
     category: str | None
     confidence: float
     assigned_agent: str | None

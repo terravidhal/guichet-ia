@@ -423,3 +423,109 @@
 - **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour
   les jalons suivants et ne peuvent pas être exécutés ici.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 19 décembre 2026 — Étape 5 : garde-fous et traçabilité
+
+### Fait
+
+- **Garde-fous d'entrée** (`app/guardrails/input.py`, `app/guardrails/redaction.py`) :
+  - masquage des e-mails, téléphones, cartes, IBAN, jetons et **numéros de pièce d'identité**
+    (CNI, carte d'identité, pièce d'identité, passeport, titre de séjour, permis de conduire,
+    numéro national) via des expressions régulières partagées ; `find_pii_types` expose les types
+    détectés pour l'audit ; les clés sensibles restent masquées récursivement, sauf les compteurs
+    `input_tokens`/`output_tokens` ;
+  - `apply_input_guardrails` masque le message **avant tout envoi LLM** : le message d'état du
+    graphe devient la version masquée, et `LiveBrain` (routage et outils), la génération RAG live
+    et `RagService` masquent aussi explicitement leurs prompts en défense en profondeur ;
+  - détection des manipulations par motifs normalisés (injection de consignes, contournement,
+    « ignore/oublie… », « tu dois obéir », « developer mode », instructions anglaises) et demande
+    de révélation du prompt (« révèle ton prompt », « affiche tes instructions », « quel est ton
+    prompt », etc.) ; `injection_detected` reflète toute manipulation, les raisons précises sont
+    conservées dans `manipulation_reasons` et auditées ;
+  - détection des signaux de jeu problématique (détresse, dettes, « perdu tout », « se refaire »,
+    envie/besoin de jouer, idées noires, etc.) avec priorité P1 et indicateur `gambling_support` ;
+  - refus du hors sujet conservé via la catégorie `hors_sujet` et audité (`guardrail.off_topic`).
+- **Garde-fous de sortie** (`app/guardrails/output.py`) :
+  - `evaluate_output_guardrails` vérifie que les citations déclarées et les marqueurs
+    `[document § section]` de la réponse appartiennent aux sources récupérées **et** sont présents
+    dans la réponse ; une citation inventée/absente passe en `FAIL_CLOSED_ANSWER` + statut
+    `escalated` ;
+  - rejet des promesses de gain et des conseils/incitations au pari (motifs normalisés : « pariez
+    sur », « misez sur », « je vous conseille de parier », « tentez votre chance », « bon moment
+    pour parier », « tuyau/astuce/conseil de pari », etc.) en fail-closed ;
+  - suppression des PII résiduelles de la réponse (`pii_in_output`) tout en préservant les
+    contacts publics fictifs du corpus (`@paridemo.example`, `01 23 45 67 89`,
+    `08 00 00 00 00`) pour ne pas casser les réponses factuelles ;
+  - ajout automatique d'un message d'aide **Espace Jeu Responsable (08 00 00 00 00, 7 j/7
+    08 h–23 h) + procédure d'auto-exclusion** (durées, immédiateté, irrévocabilité, blocage de
+    tous les canaux) lorsqu'un signal de jeu problématique est détecté.
+- **Graphe** (`app/agents/graph.py`) : `verify` est désormais le garde-fou de sortie unique et
+  s'exécute **avant** `human_approval` (phase `pre_approval`) puis à nouveau sur la réponse
+  finale ; une proposition bloquée n'atteint jamais l'interruption. Les refus/escalades nettoient
+  leurs citations ; `intake` audite `guardrail.input` et `agent.intake` ; `hors_sujet` audite
+  `guardrail.off_topic` ; le routage audite durée et jetons ; les appels d'outils audient leur
+  durée ; l'exécution approuvée audite durée et jetons.
+- **Traçabilité** (`app/agents/service.py`, `app/rag/service.py`, `app/audit/service.py`) :
+  - `retrieval.search` est écrit dans `audit_events` par `RagService.ask` (acteur et `trace_id`
+    propagés par le graphe, ou acteur employé sur `/ask`) avec requête masquée, nombre de
+    passages, citations, cache, refus, durée de retrieval, durée totale et jetons ;
+  - `agent.response` est écrit à chaque réponse (y compris échec, reprise d'approbation et
+    `waiting_approval`) avec statut, latence, jetons, mode LLM, catégorie, agent, citations,
+    erreur et réponse expurgée tronquée ;
+  - `agent_runs` stocke désormais `input_tokens` et `output_tokens` via la migration
+    `0003_guardrails_trace` (colonnes `INTEGER NOT NULL DEFAULT 0`, ajout sans réécriture de
+    table, downgrade propre) ; `app/core/tokens.py` fournit l'estimation déterministe en demo et
+    l'extraction `usage_metadata`/`token_usage` en live ; `RouteDecision`, `AgentDecision`,
+    `RagAnswer` et `GeneratedAnswer` portent les jetons ;
+  - les événements d'approbation (`requested`, `approved`, `rejected`, `expired`, `invalidated`,
+    `first_approved`, `executed`) incluent leur durée ; `audit_events` reste chaîné et en ajout
+    seul.
+- **Endpoint `GET /audit`** (`app/api/routes/audit.py`, `app/audit/service.py`) : réservé aux
+  scopes `superviseur` ou `admin` (`401` sans jeton, `403` pour un agent), lecture paginée bornée
+  (`limit` 1–200, `offset` ≤ 100 000), filtres `trace_id`, `actor`, `action`, `subject_type`,
+  `subject_id`, `since`, `until`, tri du plus récent au plus ancien, payloads expurgés.
+- **Tests** (`tests/test_guardrails.py`, `tests/test_traceability.py`,
+  `tests/test_migrations_schema.py`) : masquage e-mail/téléphone/carte/identité/IBAN avant
+  prompt (y compris prompt réel de `LiveBrain` capturé sans réseau), 10 tentatives d'injection
+  distinctes testées une à une, révélation du prompt refusée et auditée, refus hors sujet audité,
+  ancrage des citations, promesses et 4 variantes de conseils de pari rejetées, PII de sortie
+  masquée avec contacts publics conservés, aide jeu responsable en unitaire et en flux demo réel,
+  boîte à outils de sortie testée de bout en bout avec un faux RAG (citation inventée, PII,
+  conseil de pari), trace complète d'une demande FAQ/tool, trace d'une proposition sensible avec
+  `approval.requested` et phase `pre_approval`, `GET /audit` 401/403/200 superviseur/admin,
+  filtres, pagination et validation 422 ; révision Alembic `0003_guardrails_trace` et colonnes
+  `agent_runs` vérifiées.
+- **Documentation** : `README.md` mis à jour (état, garde-fous, `/audit`, architecture, tests,
+  limites) ; `docs/DECISIONS.md` complété par l'ADR-022 (garde-fous, traçabilité, endpoint
+  `/audit`, alternatives et limites).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests` → `Success: no issues found in 72 source files`
+- `timeout 480 .venv/bin/pytest` → **82 passed** (base de test dédiée, Redis isolé DB 15,
+  sockets sortantes bloquées, aucun appel LLM réel).
+- `alembic upgrade head` sur la base de développement → `0003_guardrails_trace (head)` ;
+  downgrade/upgrade complets couverts par `tests/test_migrations_schema.py`.
+- `.env.dev` n'a pas été affiché, modifié ni commité ; aucun secret dans le code, les tests, les
+  journaux ou les fichiers ajoutés.
+
+### Limites, raccourcis et points à connaître
+
+- **Détection par motifs** : l'injection, la révélation de prompt et les signaux de jeu
+  problématique reposent sur des règles normalisées, pas sur un classifieur ML ; des formulations
+  inédites peuvent passer inaperçues. La protection reste en profondeur (scopes, outils typés,
+  HITL, garde-fou de sortie, audit) et aucune action sensible n'est exécutée sans approbation.
+- **Mode live non exercé avec un vrai fournisseur** : aucune clé n'est fournie ni cherchée.
+  L'extraction des jetons réels (`usage_metadata`/`token_usage`) est écrite mais non validée
+  contre un fournisseur ; en demo, les jetons sont une estimation déterministe (~4 caractères
+  par jeton), suffisante pour la traçabilité comparative et les tests.
+- **Contacts publics fictifs** : les adresses `@paridemo.example` et les numéros officiels du
+  corpus (`01 23 45 67 89`, `08 00 00 00 00`) sont volontairement exclus du masquage de sortie
+  (ce ne sont pas des données personnelles) ; les adresses/numéros personnels restent masqués.
+- **Redis de test** : les tests utilisent la DB 15 et ne vident pas le Redis de développement ;
+  une entrée de cache RAG ancienne peut avoir des jetons à 0, ce qui n'affecte pas les
+  assertions de traçabilité (les jetons sont vérifiés sur le routage et la réponse).
+- **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour
+  les jalons suivants et ne peuvent pas être exécutés ici.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

@@ -22,6 +22,7 @@ from app.agents.schemas import (
     ToolHistoryView,
 )
 from app.agents.state import AgentActor, AgentState
+from app.audit.service import record_audit_event
 from app.core.config import Settings
 from app.core.logging import get_trace_id
 from app.db.models import (
@@ -31,15 +32,11 @@ from app.db.models import (
     ConversationMessage,
     utcnow,
 )
+from app.guardrails.output import FAIL_CLOSED_ANSWER
 from app.guardrails.redaction import redact_text
 from app.rag.schemas import SourceView
 
 logger = logging.getLogger(__name__)
-
-FAIL_CLOSED_ANSWER = (
-    "Je ne peux pas conclure de façon fiable pour cette demande. "
-    "Aucune action n'a été exécutée ; la demande est escaladée à un superviseur."
-)
 
 
 class ConversationNotFoundError(Exception):
@@ -468,9 +465,12 @@ class AgentService:
         append_message: bool,
     ) -> None:
         now = utcnow()
+        input_tokens = int(state.get("input_tokens", 0))
+        output_tokens = int(state.get("output_tokens", 0))
         async with self._session_factory() as session:
             async with session.begin():
                 run = await session.get(AgentRun, run_id)
+                actor_id = str(state.get("employee_id") or "system")
                 if run is not None:
                     run.status = status
                     run.category = state.get("category")
@@ -480,7 +480,34 @@ class AgentService:
                     run.injection_detected = bool(state.get("injection_detected"))
                     run.answer_redacted = redact_text(answer)[:8000]
                     run.latency_ms = latency_ms
+                    run.input_tokens = input_tokens
+                    run.output_tokens = output_tokens
                     run.updated_at = now
+                    if run.employee_id is not None:
+                        actor_id = str(run.employee_id)
+                await record_audit_event(
+                    session,
+                    actor=actor_id,
+                    action="agent.response",
+                    subject_type="agent_run",
+                    subject_id=str(run_id),
+                    payload={
+                        "status": status,
+                        "latency_ms": latency_ms,
+                        "input_tokens": input_tokens,
+                        "output_tokens": output_tokens,
+                        "llm_mode": self._settings.llm_mode,
+                        "category": state.get("category"),
+                        "assigned_agent": state.get("assigned_agent"),
+                        "citations": list(state.get("citations", [])),
+                        "injection_detected": bool(
+                            state.get("injection_detected")
+                        ),
+                        "error": state.get("error"),
+                        "answer": redact_text(answer)[:1000],
+                    },
+                    trace_id=trace_id,
+                )
                 conversation = await session.get(Conversation, conversation_id)
                 if conversation is not None:
                     conversation.status = (

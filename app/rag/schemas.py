@@ -23,6 +23,8 @@ class RagAnswer(BaseModel):
     refused: bool
     llm_mode: str
     cached: bool = False
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class AskRequest(BaseModel):

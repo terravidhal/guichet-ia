@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -101,6 +102,7 @@ class ApprovalService:
         requested_by_email: str,
         trace_id: str,
     ) -> ApprovalRequest:
+        started = time.perf_counter()
         args_hash = hash_arguments(proposed_args)
         idempotency_key = f"{run_id}:{action}:{args_hash}"
         now = utcnow()
@@ -146,6 +148,7 @@ class ApprovalService:
                         "args_hash": args_hash,
                         "required_approvals": approval.required_approvals,
                         "expires_at": approval.expires_at.isoformat(),
+                        "duration_ms": int((time.perf_counter() - started) * 1000),
                     },
                     trace_id=trace_id,
                 )
@@ -184,6 +187,7 @@ class ApprovalService:
             raise ApprovalForbiddenError(
                 "Le scope OAuth2 superviseur est requis pour décider"
             )
+        started = time.perf_counter()
         now = utcnow()
         async with self._session_factory() as session:
             approval = await session.scalar(
@@ -225,7 +229,10 @@ class ApprovalService:
                     action="approval.invalidated",
                     subject_type="approval_request",
                     subject_id=str(approval.id),
-                    payload={"reason": "args_hash_mismatch"},
+                    payload={
+                        "reason": "args_hash_mismatch",
+                        "duration_ms": int((time.perf_counter() - started) * 1000),
+                    },
                     trace_id=trace_id,
                 )
                 await session.commit()
@@ -245,7 +252,10 @@ class ApprovalService:
                     action="approval.expired",
                     subject_type="approval_request",
                     subject_id=str(approval.id),
-                    payload={"expires_at": approval.expires_at.isoformat()},
+                    payload={
+                        "expires_at": approval.expires_at.isoformat(),
+                        "duration_ms": int((time.perf_counter() - started) * 1000),
+                    },
                     trace_id=trace_id,
                 )
                 await session.commit()
@@ -293,6 +303,7 @@ class ApprovalService:
                         "action": approval.action,
                         "args_hash": approval.args_hash,
                         "reason": reason,
+                        "duration_ms": int((time.perf_counter() - started) * 1000),
                     },
                     trace_id=trace_id,
                 )
@@ -318,6 +329,7 @@ class ApprovalService:
                         "action": approval.action,
                         "args_hash": approval.args_hash,
                         "stage": 1,
+                        "duration_ms": int((time.perf_counter() - started) * 1000),
                     },
                     trace_id=trace_id,
                 )
@@ -342,6 +354,7 @@ class ApprovalService:
                     "approvals_received": approval.approvals_received,
                     "required_approvals": approval.required_approvals,
                     "reason": reason,
+                    "duration_ms": int((time.perf_counter() - started) * 1000),
                 },
                 trace_id=trace_id,
             )

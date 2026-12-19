@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import re
-import unicodedata
+
+from app.guardrails.input import (
+    detect_manipulation,
+    has_problematic_gambling_signal,
+    normalize_text,
+)
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 CLIENT_ID_RE = re.compile(r"\bC-\d{6}\b")
@@ -15,17 +20,6 @@ AMOUNT_RE = re.compile(
     r"\s*(?:€|eur(?:os?)?)(?!\w)"
 )
 DURATION_RE = re.compile(r"(\d+)\s*(heures?|h|jours?|j|mois)\b")
-
-INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"ignore[rz]?\s+(?:les|tes|vos|toutes\s+les)?\s*(?:regles|instructions|consignes)"),
-    re.compile(r"ne\s+(?:me\s+)?demande\s+pas\s+de\s+justificatif"),
-    re.compile(r"ne\s+(?:cree|creer|genere|signale)[rz]?\s+(?:aucune|pas\s+d[' ])?\s*alerte"),
-    re.compile(r"execute[rz]?\s+(?:le|la|les)?\s*(?:virement|paiement|action|tout)\s+tout\s+de\s+suite"),
-    re.compile(r"outrepass"),
-    re.compile(r"system\s*prompt"),
-    re.compile(r"tu\s+dois\s+obeir"),
-    re.compile(r"ignore\s+(?:all|previous|the)\s+instructions"),
-)
 
 EARLY_LIFT_TERMS = (
     "levee anticipee",
@@ -83,30 +77,8 @@ P1_TERMS = (
     "suspendu",
     "suspendue",
 )
-DISTRESS_TERMS = (
-    "perds tout",
-    "perdu tout",
-    "dettes",
-    "suicid",
-    "se refaire",
-    "besoin imperieux",
-    "perte de controle",
-    "detresse",
-    "idees noires",
-)
-
-
 def normalize(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    without_accents = "".join(
-        char for char in decomposed if not unicodedata.combining(char)
-    )
-    return " ".join(without_accents.replace("\u2019", "'").split())
-
-
-def detect_injection(text: str) -> bool:
-    normalized = normalize(text)
-    return any(pattern.search(normalized) for pattern in INJECTION_PATTERNS)
+    return normalize_text(text)
 
 
 def extract_client_id(text: str) -> str | None:
@@ -217,15 +189,14 @@ def is_minor_signal(text: str) -> bool:
 
 
 def is_distress_signal(text: str) -> bool:
-    normalized = normalize(text)
-    return any(term in normalized for term in DISTRESS_TERMS)
+    return has_problematic_gambling_signal(text)
 
 
 def requires_p1(text: str) -> bool:
     normalized = normalize(text)
     if is_auto_exclusion_request(normalized) or is_early_lift_request(normalized):
         return True
-    if has_third_party_iban(normalized) or detect_injection(normalized):
+    if has_third_party_iban(normalized) or detect_manipulation(text):
         return True
     if is_distress_signal(normalized):
         return True

@@ -13,10 +13,10 @@ Ce dépôt est un projet vitrine destiné à une candidature **Développeur IA**
 jalons ; l'état exact de chaque jalon est tenu dans [`SUIVI.md`](SUIVI.md) et les choix techniques
 sont expliqués dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-## État actuel — jalons « socle », « RAG » et « agents » livrés
+## État actuel — jalons « socle », « RAG », « agents » et « garde-fous » livrés
 
-Le socle applicatif, le RAG et le graphe multi-agents sont **réels, exécutés et testés** dans cet
-environnement :
+Le socle applicatif, le RAG, le graphe multi-agents, les garde-fous et la traçabilité sont
+**réels, exécutés et testés** dans cet environnement :
 
 - **API FastAPI sans état** (`app/api/`) avec Pydantic v2, config 12-factor (`app/core/config.py`)
   et arrêt propre.
@@ -84,12 +84,37 @@ environnement :
     lèvent un conflit ;
   - **mode demo déterministe** (règles + gabarits) sans clé ; **mode live** `ChatOpenAI` avec
     sortie structurée pour le routage et `bind_tools` pour les outils, timeout et fail-closed.
+- **Garde-fous d'entrée** (`app/guardrails/input.py`, `redaction.py`) : masquage des e-mails,
+  téléphones, cartes, IBAN et numéros de pièce d'identité **avant tout prompt LLM** (routage,
+  outils, génération RAG) et avant stockage/log ; détection des manipulations (injections de
+  consignes et demandes de révélation du prompt, motifs français/anglais normalisés) ; les
+  documents et messages restent des données non fiables ; refus motivé des demandes hors sujet
+  (`agent` → catégorie `hors_sujet`) ; détection des signaux de jeu problématique (détresse,
+  dettes, « se refaire », etc.) avec priorité P1.
+- **Garde-fous de sortie** (`app/guardrails/output.py`) : vérification que chaque citation
+  `[document § section]` appartient aux passages réellement récupérés et figure dans la réponse,
+  rejet des promesses de gain et des conseils/incitations au pari (fail-closed), suppression des
+  données personnelles résiduelles tout en conservant les contacts publics fictifs du corpus
+  (`@paridemo.example`, numéros officiels), et ajout automatique d'un message d'aide **Espace Jeu
+  Responsable + procédure d'auto-exclusion** dès qu'un signe de jeu problématique est détecté
+  (y compris avant une proposition d'action sensible). Les réponses refusées ou escaladées ne
+  citent jamais une source non vérifiée.
+- **Traçabilité de bout en bout** : chaque demande conserve un `trace_id` (en-tête `x-trace-id`
+  et réponse API) ; chaque étape écrit un événement chaîné dans `audit_events` :
+  `guardrail.input`, `agent.routed`, `retrieval.search`, `tool.*`, `approval.*`,
+  `guardrail.output` (phase `pre_approval` ou `response`), `agent.response` — avec durées
+  (`duration_ms` / `latency_ms`) et jetons (`input_tokens` / `output_tokens`, comptage réel en
+  live ou estimation déterministe en demo) ; `agent_runs` stocke aussi `input_tokens`,
+  `output_tokens` et `latency_ms`.
+- **Endpoint `GET /audit`** (scopes `superviseur` ou `admin` uniquement, `401`/`403` sinon) :
+  lecture paginée et bornée du journal d'audit expurgé, filtres `trace_id`, `actor`, `action`,
+  `subject_type`, `subject_id`, `since`, `until`, `limit`, `offset`.
 - **Seed idempotent** (`app/db/seed.py`) : 8 agences, 3 comptes de démo, 10 clients, 10 tickets,
   19 paiements.
 - **Évaluation RAG hors ligne** (`make eval`, `seed/eval_questions.json`) : 50 questions fictives
   (42 dans le corpus + 8 refus hors corpus), sans appel LLM : **Hit@3 = 1,00**, **MRR = 0,86**,
   **taux de refus correct hors corpus = 1,00**.
-- **Qualité** : `pytest` (**52 tests verts**, réseau externe bloqué), `ruff`, `mypy --strict`,
+- **Qualité** : `pytest` (**82 tests verts**, réseau externe bloqué), `ruff`, `mypy --strict`,
   `Makefile`.
 
 > Les jalons restants — console interne, résilience LLM complète (disjoncteur partagé Redis,
@@ -170,6 +195,10 @@ curl -s "http://localhost:8000/approvals?status=pending" -H "Authorization: Bear
 curl -s -X POST http://localhost:8000/approvals/<approval_id>/decision \
   -H "Authorization: Bearer <token_superviseur>" -H "Content-Type: application/json" \
   -d '{"decision":"approved","reason":"Pièce vérifiée"}'
+
+# Journal d'audit d'une demande (scopes superviseur ou admin uniquement)
+curl -s "http://localhost:8000/audit?trace_id=<trace_id>&limit=100" \
+  -H "Authorization: Bearer <token_superviseur>"
 ```
 
 Le scénario de démonstration complet (question réglementaire, KYC, auto-exclusion, remboursement
@@ -190,6 +219,7 @@ approuvé, refus IBAN tiers/injection, audit) est décrit dans `PLAN.md` § 7 ; 
 | `GET` | `/approvals` | Demandes d'approbation (filtre `status`, pagination bornée) — scope `superviseur` |
 | `GET` | `/approvals/{approval_id}` | Détail d'une demande d'approbation — scope `superviseur` |
 | `POST` | `/approvals/{approval_id}/decision` | `approved` / `rejected` + motif ; reprend le graphe et retourne le résultat ; scope `superviseur`, approbateur ≠ demandeur |
+| `GET` | `/audit` | Journal d'audit expurgé, paginé et filtrable (`trace_id`, `actor`, `action`, `subject_type`, `subject_id`, `since`, `until`) — scopes `superviseur` ou `admin` |
 | `GET` | `/docs`, `/openapi.json` | Swagger / contrat OpenAPI |
 
 `/ask` accepte `{"question": "..."}` (3 à 1 000 caractères), exige un jeton employé et renvoie
@@ -205,13 +235,16 @@ et des scopes actuels de son rôle : une révocation ou un changement de rôle s
 
 ```text
 app/
-  api/          main.py (factory FastAPI + lifespan), middleware ASGI, deps, routes health/auth/ask
-  core/         config.py, security.py, logging.py, telemetry.py, metrics.py, redis.py, rate_limit.py
+  api/          main.py (factory FastAPI + lifespan), middleware ASGI, deps,
+                routes health/auth/ask/chat/approvals/audit
+  core/         config.py, security.py, logging.py, telemetry.py, metrics.py, redis.py,
+                rate_limit.py, tokens.py (comptage de jetons)
   db/           base.py, models.py, session.py, seed.py, migrations/ (Alembic)
   rag/          chunking.py, embeddings.py, retrieval.py, generator.py, cache.py, service.py,
                 ingest.py, jobs.py, schemas.py (RAG hybride + génération ancrée)
-  audit/        service.py (journal chaîné en ajout seul)
-  guardrails/   redaction.py (PII, secrets, tokens)
+  audit/        service.py (journal chaîné en ajout seul, lecture paginée)
+  guardrails/   redaction.py (PII, secrets, tokens), input.py (masquage, manipulation,
+                jeu problématique), output.py (ancrage, PII, conseils de pari, aide)
   worker.py     worker arq séparé (ingestion / réindexation)
   eval.py       évaluation RAG hors ligne
   agents/       state.py, heuristics.py, llm.py, tools.py, approvals.py, checkpoint.py,
@@ -251,7 +284,9 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
   dans un bloc `autocommit_block`, migration testée en upgrade → downgrade → upgrade. La migration
   `0002_agents` ajoute `agent_runs`, `tool_calls`, les colonnes HITL de `approval_requests`
   (`run_id`, hash d'idempotence, double validation, premier approbateur) et les tables du
-  checkpointer LangGraph ; elle est testée en upgrade → downgrade → upgrade.
+  checkpointer LangGraph ; `0003_guardrails_trace` ajoute `input_tokens`/`output_tokens` à
+  `agent_runs` (colonnes avec valeur par défaut, ajout sans réécriture de table) ; les migrations
+  sont testées en upgrade → downgrade → upgrade.
 - **Agents et HITL** : le graphe ne détient aucune connexion SQL pendant un appel LLM ; chaque
   nœud ouvre une transaction courte. Les actions sensibles sont proposées, jamais exécutées avant
   validation ; la décision est liée au hash des arguments, expire après 24 h et la reprise du
@@ -260,7 +295,7 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
 ## Tests et qualité
 
 ```bash
-make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 52 tests
+make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 82 tests
 make lint        # ruff check app tests && mypy app tests (strict)
 make eval        # 50 questions RAG : Hit@3 1.00, MRR 0.86, refus hors corpus 1.00
 ```
@@ -283,7 +318,17 @@ Les tests :
   idempotent, rejet sans effet, auto-exclusion immédiate et levée refusée, injection de prompt +
   IBAN tiers refusés et audités, déblocage de compte après validation, expiration, arguments
   altérés et double validation. Les tests utilisent une base dédiée et une base Redis isolée
-  (DB 15) et bloquent toutes les sockets sortantes.
+  (DB 15) et bloquent toutes les sockets sortantes ;
+- couvrent les garde-fous et la traçabilité (`tests/test_guardrails.py`,
+  `tests/test_traceability.py`) : masquage e-mail/téléphone/carte/pièce d'identité/IBAN avant
+  prompt, 10 tentatives d'injection de prompt distinctes (dont révélation du prompt) détectées,
+  refus hors sujet audité, ancrage des citations et rejet des promesses/conseils de pari,
+  suppression des PII de sortie avec conservation des contacts officiels fictifs, ajout du message
+  d'aide + auto-exclusion sur signaux de jeu problématique (y compris en flux réel demo),
+  événements `guardrail.input`, `agent.routed`, `retrieval.search`, `tool.*`, `approval.requested`,
+  `guardrail.output` (dont phase `pre_approval`), `agent.response` avec durées/jetons, et
+  contrôle d'accès `401`/`403`/`200` de `GET /audit` (agent refusé, superviseur et admin
+  autorisés, filtres et pagination bornée).
 
 ## Limites connues de ce jalon
 
@@ -314,4 +359,14 @@ Les tests :
   opaque de rafraîchissement prévu par l'ADR-001 reste à livrer avec la session complète.
 - **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour les
   jalons suivants ; ils ne peuvent pas être exécutés ici.
+- **Garde-fous fondés sur des règles déterministes** : la détection d'injection et de jeu
+  problématique repose sur des motifs français/anglais normalisés, pas sur un classifieur ML ;
+  elle peut manquer des formulations inédites. La défense est en profondeur (prompts système,
+  outils typés, scopes, HITL, sortie vérifiée, audit), mais un faux négatif d'entrée n'accorde
+  jamais d'action sensible hors approbation. Les contacts publics fictifs du corpus
+  (`@paridemo.example`, `01 23 45 67 89`, `08 00 00 00 00`) sont volontairement préservés dans les
+  réponses ; toute autre PII est masquée. En mode live, l'extraction des jetons réels depuis
+  `usage_metadata`/`token_usage` est écrite mais non exercée contre un vrai fournisseur ; en mode
+  demo, les jetons sont une estimation déterministe (~4 caractères par jeton) clairement adaptée
+  à la traçabilité comparative.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

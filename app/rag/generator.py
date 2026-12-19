@@ -22,6 +22,8 @@ from app.core.metrics import (
     LLM_CALLS_TOTAL,
     RAG_GENERATION_DURATION_SECONDS,
 )
+from app.core.tokens import estimate_tokens, usage_from_response
+from app.guardrails.redaction import redact_text
 from app.rag.retrieval import RetrievedPassage, filter_query_terms
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,8 @@ class GeneratedAnswer:
     answer: str
     citations: list[str]
     refused: bool = False
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class AnswerGenerator(Protocol):
@@ -141,6 +145,9 @@ class DemoAnswerGenerator:
         self, question: str, passages: list[RetrievedPassage]
     ) -> GeneratedAnswer:
         started = time.perf_counter()
+        input_tokens = estimate_tokens(
+            question + "\n" + "\n".join(passage.content for passage in passages)
+        )
         try:
             tokens = _question_tokens(question)
             numbers = [token for token in WORD_RE.findall(question) if token.isdigit()]
@@ -190,13 +197,21 @@ class DemoAnswerGenerator:
                 if len(parts) >= 4:
                     break
             if not parts:
+                refusal = REFUSAL_MESSAGE
                 return GeneratedAnswer(
-                    answer=REFUSAL_MESSAGE,
+                    answer=refusal,
                     citations=[],
                     refused=True,
+                    input_tokens=input_tokens,
+                    output_tokens=estimate_tokens(refusal),
                 )
             answer = "D'après le corpus interne : " + " ".join(parts)
-            return GeneratedAnswer(answer=answer, citations=citations)
+            return GeneratedAnswer(
+                answer=answer,
+                citations=citations,
+                input_tokens=input_tokens,
+                output_tokens=estimate_tokens(answer),
+            )
         finally:
             RAG_GENERATION_DURATION_SECONDS.labels(llm_mode=self._mode).observe(
                 time.perf_counter() - started
@@ -224,9 +239,10 @@ def _build_grounding_messages(
         blocks.append(
             f"Passage {index} — {passage.citation}\n{passage.content.strip()}"
         )
+    safe_question = redact_text(question)
     human_prompt = (
         "\n\n".join(blocks)
-        + f"\n\nQuestion : {question}\n\nRéponse sourcée :"
+        + f"\n\nQuestion : {safe_question}\n\nRéponse sourcée :"
     )
     return system_prompt, human_prompt
 
@@ -243,7 +259,15 @@ class LiveAnswerGenerator:
     ) -> GeneratedAnswer:
         started = time.perf_counter()
         try:
-            answer_text = await self._call_llm(question, passages)
+            raw_result = await self._call_llm(question, passages)
+            if isinstance(raw_result, tuple):
+                answer_text, input_tokens, output_tokens = raw_result
+            else:
+                answer_text = raw_result
+                input_tokens = estimate_tokens(
+                    question + "\n" + "\n".join(p.content for p in passages)
+                )
+                output_tokens = estimate_tokens(answer_text)
         except AnswerGenerationError:
             LLM_CALLS_TOTAL.labels(mode=self._mode, outcome="error").inc()
             raise
@@ -265,7 +289,11 @@ class LiveAnswerGenerator:
         stripped = answer_text.strip()
         if stripped == "REFUS" or not stripped:
             return GeneratedAnswer(
-                answer=REFUSAL_MESSAGE, citations=[], refused=True
+                answer=REFUSAL_MESSAGE,
+                citations=[],
+                refused=True,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
             )
 
         allowed = {passage.citation for passage in passages}
@@ -283,11 +311,16 @@ class LiveAnswerGenerator:
         if not found:
             raise GroundingViolationError("Answer has no citation")
         LLM_CALLS_TOTAL.labels(mode=self._mode, outcome="success").inc()
-        return GeneratedAnswer(answer=stripped, citations=found)
+        return GeneratedAnswer(
+            answer=stripped,
+            citations=found,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
 
     async def _call_llm(
         self, question: str, passages: list[RetrievedPassage]
-    ) -> str:
+    ) -> str | tuple[str, int, int]:
         from langchain_core.messages import HumanMessage, SystemMessage
         from langchain_openai import ChatOpenAI
 
@@ -308,6 +341,7 @@ class LiveAnswerGenerator:
             ),
             timeout=settings.llm_timeout_seconds,
         )
+        input_tokens, output_tokens = usage_from_response(response)
         content = response.content
         if isinstance(content, list):
             text_parts: list[str] = []
@@ -318,8 +352,14 @@ class LiveAnswerGenerator:
                     text = block.get("text")
                     if isinstance(text, str):
                         text_parts.append(text)
-            return "\n".join(text_parts)
-        return content
+            text = "\n".join(text_parts)
+        else:
+            text = str(content)
+        if input_tokens == 0:
+            input_tokens = estimate_tokens(system_prompt + "\n" + human_prompt)
+        if output_tokens == 0:
+            output_tokens = estimate_tokens(text)
+        return text, input_tokens, output_tokens
 
 
 def build_answer_generator(settings: Settings) -> AnswerGenerator:

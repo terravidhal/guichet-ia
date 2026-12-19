@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import logging
 import time
+import uuid
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.audit.service import record_audit_event
 from app.core.config import Settings
+from app.core.logging import get_trace_id
 from app.core.metrics import RAG_QUERIES_TOTAL, RAG_RETRIEVAL_DURATION_SECONDS
+from app.guardrails.redaction import redact_text
 from app.rag.cache import RagAnswerCache, cache_key
 from app.rag.embeddings import Embedder
 from app.rag.generator import (
@@ -57,46 +62,131 @@ class RagService:
         self._cache = cache
         self._generator = generator or build_answer_generator(settings)
 
-    async def ask(self, question: str) -> RagAnswer:
-        normalized_question = " ".join(question.split())
+    async def _record_search(
+        self,
+        *,
+        actor: str,
+        trace_id: str,
+        question: str,
+        result: RagAnswer | None,
+        duration_ms: int,
+        retrieval_duration_ms: int,
+        error: str | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "query": question[:300],
+            "duration_ms": duration_ms,
+            "retrieval_duration_ms": retrieval_duration_ms,
+            "llm_mode": self._settings.llm_mode,
+            "error": error,
+        }
+        if result is not None:
+            payload.update(
+                {
+                    "passages": len(result.sources),
+                    "citations": result.citations,
+                    "refused": result.refused,
+                    "cached": result.cached,
+                    "input_tokens": result.input_tokens,
+                    "output_tokens": result.output_tokens,
+                }
+            )
+        async with self._session_factory() as session:
+            async with session.begin():
+                await record_audit_event(
+                    session,
+                    actor=actor,
+                    action="retrieval.search",
+                    subject_type="rag_query",
+                    subject_id=trace_id,
+                    payload=payload,
+                    trace_id=trace_id,
+                )
+
+    async def ask(
+        self,
+        question: str,
+        *,
+        actor: str = "system",
+        trace_id: str | None = None,
+    ) -> RagAnswer:
+        normalized_question = " ".join(redact_text(question).split())
+        trace_ref = trace_id or get_trace_id() or uuid.uuid4().hex
+        started = time.perf_counter()
         key = cache_key(normalized_question, self._settings)
         cached = await self._cache.get(key)
         if cached is not None:
             outcome = "refused" if cached.refused else "answered"
             RAG_QUERIES_TOTAL.labels(outcome=outcome, cache="hit").inc()
-            return cached.model_copy(update={"cached": True})
+            result = cached.model_copy(update={"cached": True})
+            await self._record_search(
+                actor=actor,
+                trace_id=trace_ref,
+                question=normalized_question,
+                result=result,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+                retrieval_duration_ms=0,
+            )
+            return result
 
-        started = time.perf_counter()
+        retrieval_started = time.perf_counter()
         # The database connection is released before any LLM call.
         async with self._session_factory() as session:
             passages = await retrieve(
                 session, self._embedder, self._settings, normalized_question
             )
-        RAG_RETRIEVAL_DURATION_SECONDS.observe(time.perf_counter() - started)
+        retrieval_seconds = time.perf_counter() - retrieval_started
+        RAG_RETRIEVAL_DURATION_SECONDS.observe(retrieval_seconds)
+        retrieval_ms = int(retrieval_seconds * 1000)
 
-        if not passages:
-            result = RagAnswer(
-                answer=REFUSAL_MESSAGE,
-                citations=[],
-                sources=[],
-                refused=True,
-                llm_mode=self._settings.llm_mode,
-                cached=False,
+        try:
+            if not passages:
+                result = RagAnswer(
+                    answer=REFUSAL_MESSAGE,
+                    citations=[],
+                    sources=[],
+                    refused=True,
+                    llm_mode=self._settings.llm_mode,
+                    cached=False,
+                )
+            else:
+                generated = await self._generator.generate(
+                    normalized_question, passages
+                )
+                result = RagAnswer(
+                    answer=generated.answer,
+                    citations=generated.citations,
+                    sources=[_source_view(passage) for passage in passages],
+                    refused=generated.refused,
+                    llm_mode=self._settings.llm_mode,
+                    cached=False,
+                    input_tokens=generated.input_tokens,
+                    output_tokens=generated.output_tokens,
+                )
+        except Exception as exc:
+            await self._record_search(
+                actor=actor,
+                trace_id=trace_ref,
+                question=normalized_question,
+                result=None,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+                retrieval_duration_ms=retrieval_ms,
+                error=type(exc).__name__,
             )
-        else:
-            generated = await self._generator.generate(normalized_question, passages)
-            result = RagAnswer(
-                answer=generated.answer,
-                citations=generated.citations,
-                sources=[_source_view(passage) for passage in passages],
-                refused=generated.refused,
-                llm_mode=self._settings.llm_mode,
-                cached=False,
-            )
+            raise
 
         await self._cache.set(key, result)
+        duration_ms = int((time.perf_counter() - started) * 1000)
         outcome = "refused" if result.refused else "answered"
         RAG_QUERIES_TOTAL.labels(outcome=outcome, cache="miss").inc()
+        await self._record_search(
+            actor=actor,
+            trace_id=trace_ref,
+            question=normalized_question,
+            result=result,
+            duration_ms=duration_ms,
+            retrieval_duration_ms=retrieval_ms,
+        )
         logger.info(
             "rag_ask_completed",
             extra={
@@ -104,6 +194,9 @@ class RagService:
                 "refused": result.refused,
                 "passages": len(passages),
                 "citations": result.citations,
+                "duration_ms": duration_ms,
+                "input_tokens": result.input_tokens,
+                "output_tokens": result.output_tokens,
             },
         )
         return result

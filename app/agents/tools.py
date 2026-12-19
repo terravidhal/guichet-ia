@@ -862,6 +862,7 @@ class ToolRegistry:
                             "args_hash": args_hash,
                             "args": args_dict,
                             "result": result,
+                            "duration_ms": latency_ms,
                         },
                         trace_id=ctx.trace_id,
                     )

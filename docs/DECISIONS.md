@@ -653,3 +653,79 @@ droits entre proposition et exécution sont couvertes par les contrôles serveur
 Pydantic, refus sans scope et hors agence, cycle d'approbation remboursement, rejet sans effet,
 auto-exclusion immédiate et levée refusée, injection + IBAN tiers refusés et audités,
 déblocage de compte après validation, expiration, arguments altérés, double validation.
+
+## ADR-022 — Garde-fous d'entrée/sortie et traçabilité par étape dans l'audit
+
+**Contexte.** Un assistant interne de paris expose des clients à des données personnelles, à des
+tentatives de manipulation du prompt, à des demandes hors périmètre et à des réponses qui ne
+doivent jamais contenir de conseil de pari, de promesse de gain ou de données personnelles. Pour
+une exploitation à grande échelle et un audit de conformité, chaque étape d'une demande doit être
+reconstructible à partir d'un `trace_id` unique, avec durées et consommation de jetons.
+
+**Décision.**
+- **Rédaction et masquage PII** (`app/guardrails/redaction.py`) : expressions régulières partagées
+  pour e-mails, téléphones, cartes, IBAN, jetons et documents d'identité (CNI, passeport, titre de
+  séjour, permis, numéro national), appliquées récursivement aux journaux JSON, aux payloads
+  d'audit, aux colonnes expurgées et aux prompts. Les clés sensibles sont masquées, sauf les
+  compteurs `input_tokens`/`output_tokens` qui sont des métriques et non des secrets.
+- **Garde-fous d'entrée** (`app/guardrails/input.py`) : `apply_input_guardrails` masque le message
+  **avant** toute utilisation par le routeur, les agents, les outils ou la génération RAG, puis
+  détecte les manipulations par motifs normalisés (injection de consignes, contournement des
+  règles, révélation du prompt système, jailbreak, instructions anglaises) et les signaux de jeu
+  problématique. Le message masqué remplace le message d'état du graphe ; en défense en profondeur,
+  `LiveBrain` et la génération RAG masquent aussi explicitement leurs prompts. Les demandes hors
+  sujet restent routées vers la catégorie `hors_sujet` et refusées avec un motif explicite ;
+  l'événement `guardrail.off_topic` est audité. Une manipulation détectée n'est jamais suivie et
+  est signalée dans la réponse et l'audit (`agent.conformity_alert`).
+- **Garde-fous de sortie** (`app/guardrails/output.py`) : fonction unique
+  `evaluate_output_guardrails` appelée par le nœud `verify`. Elle vérifie que les citations
+  déclarées et les marqueurs `[document § section]` de la réponse appartiennent aux sources
+  récupérées **et** figurent dans la réponse ; rejette promesses de gain et conseils/incitations
+  au pari (listes de motifs normalisés) en basculant en `FAIL_CLOSED_ANSWER` et statut
+  `escalated` ; masque toute PII résiduelle tout en préservant les contacts publics fictifs du
+  corpus (`@paridemo.example`, numéros officiels) ; ajoute le message d'aide Espace Jeu
+  Responsable et la procédure d'auto-exclusion dès qu'un signal de jeu problématique est présent.
+- **Ordonnancement avant interruption HITL** : le graphe exécute `verify` avant `human_approval`
+  (phase `pre_approval`) puis à nouveau sur la réponse finale. Une proposition bloquée par le
+  garde-fou de sortie n'atteint jamais l'interruption ni une approbation ; aucun message sensible
+  n'est renvoyé sans contrôle. Les réponses de refus/escalade vident leurs citations pour ne pas
+  conserver de source non rattachée.
+- **Traçabilité** : le `trace_id` du middleware (ou du job) est propagé à chaque événement
+  `audit_events` : `guardrail.input`, `agent.intake`, `agent.routed`, `guardrail.off_topic`,
+  `retrieval.search` (écrit par `RagService` avec durée de retrieval, durée totale, citations,
+  cache, jetons), `tool.<nom>`/`tool.denied`, `approval.requested`/`approval.approved`/
+  `approval.rejected`/`approval.expired`/`approval.invalidated`/`approval.executed`,
+  `guardrail.output` (violations, PII retirée, aide ajoutée, phase, statut avant/après),
+  `agent.response` (statut, latence, jetons, erreur, réponse expurgée tronquée) et
+  `agent.run_finished`. Les durées sont en millisecondes ; les jetons proviennent de
+  `usage_metadata`/`token_usage` en mode live, ou d'une estimation déterministe en mode demo
+  (~4 caractères par jeton) pour rendre les tests reproductibles. `agent_runs` conserve
+  `latency_ms`, `input_tokens` et `output_tokens` (migration `0003_guardrails_trace`, colonnes avec
+  valeur par défaut, ajout sans réécriture de table).
+- **Endpoint `/audit`** (`app/api/routes/audit.py`) : `GET /audit` exige un scope `superviseur` ou
+  `admin` (`401` sans jeton, `403` pour un agent) ; réponse paginée bornée (`limit` ≤ 200,
+  `offset` ≤ 100 000) avec filtres `trace_id`, `actor`, `action`, `subject_type`, `subject_id`,
+  `since`, `until`, tri du plus récent au plus ancien. Le contenu vient de `payload_redacted`
+  déjà expurgé à l'écriture ; aucune donnée brute n'est reconstruite.
+
+**Alternatives écartées.** Faire confiance au prompt système seul pour ignorer les injections
+(pas de preuve testable, aucune défense en profondeur) ; masquer uniquement dans les logs (PII
+envoyée au LLM) ; bloquer toute réponse dès qu'elle contient un numéro officiel ou un e-mail du
+corpus (casserait les réponses factuelles sur les contacts) ; journaliser l'audit en mémoire ou
+dans les logs applicatifs (non partagé entre instances, non chaîné) ; laisser l'agent proposer une
+action sensible avant le contrôle de sortie ; exposer `/audit` aux agents ou aux lecteurs non
+authentifiés.
+
+**Conséquences.** Toute nouvelle étape du graphe doit écrire un événement d'audit avec son
+`trace_id` et sa durée ; tout nouvel outil passe par le registre qui journalise déjà durée et
+jetons de réponse. Les tests unitaires et d'intégration couvrent chaque garde-fou (dont dix
+tentatives d'injection distinctes), le masquage avant prompt, les refus hors sujet, l'ancrage,
+les conseils de pari, les PII de sortie, l'aide jeu responsable et le contrôle d'accès `/audit`.
+Limite assumée : la détection par motifs est déterministe et peut manquer des formulations
+inédites ; les actions sensibles restent protégées par les scopes, la validation typée, le HITL et
+les garde-fous de sortie. Le mode live et l'extraction réelle des jetons ne sont pas exercés
+contre un fournisseur faute de clé.
+
+**Vérification.** `tests/test_guardrails.py` et `tests/test_traceability.py` ; suite complète
+**82 tests** en mode demo avec sockets sortantes bloquées ; `ruff` et `mypy --strict` verts ;
+migration `0003_guardrails_trace` testée en upgrade/downgrade et appliquée en développement.
