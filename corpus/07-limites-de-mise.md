@@ -40,8 +40,9 @@ Précisions :
 - Un client de niveau 1 qui souhaite dépasser 15 000 € de mises sur une journée doit obtenir le
   niveau 2 et une autorisation de la conformité, plafonnée à 25 000 € par jour.
 - La mise minimale est de **2 €** pour tous les paris.
-- En agence, le paiement d'un pari en espèces est limité à **1 000 € par ticket** ; au-delà, le
-  paiement se fait par carte d'agence ou en ligne, selon les moyens autorisés par l'agence.
+- En agence, le paiement en espèces d'un gain est limité à **999 € nets par ticket, par client et
+  par jour** ; au-delà, le paiement se fait par virement SEPA ou par chèque, dans les conditions du
+  document 03.
 - Le dépôt en espèces en agence est limité à **500 € par client et par jour**, sur présentation
   d'une pièce d'identité (document 08).
 - Un dépôt en ligne par carte est limité à **1 000 € par transaction** (document 03).

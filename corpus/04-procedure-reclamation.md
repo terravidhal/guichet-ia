@@ -107,7 +107,8 @@ l'instruction d'une réclamation. Les règles suivantes s'appliquent :
   calendaires (ou 30 jours en cas de prolongation notifiée) ;
 - l'assistant peut rédiger un brouillon de réponse sourcé et proposer les opérations de
   remboursement ou de correction ; **une réponse défavorable ou toute opération financière doit être
-  validée par un humain** avant envoi ou exécution (documents 05 et 10 du plan de garde-fous) ;
+  validée par un humain** avant envoi ou exécution, selon la procédure du document 17 et le plan de
+  garde-fous ;
 - une réclamation portant sur une fraude, un mineur, une auto-exclusion ou un compte compromis est
   routée en priorité 1 vers le service compétent ;
 - toutes les réponses, décisions et pièces sont conservées dans le dossier et tracées.

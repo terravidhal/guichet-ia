@@ -1,0 +1,211 @@
+[
+  {
+    "id": "C-000101",
+    "first_name": "Camille",
+    "last_name": "Martin",
+    "birth_date": "1988-04-12",
+    "email": "camille.martin@example.test",
+    "agency_id": "AG-IDF-01",
+    "kyc_level": 1,
+    "kyc_status": "verified",
+    "account_status": "active",
+    "balance_cents": 147000,
+    "iban_last4": "7842",
+    "iban_hash": "0480c51e4b9fc90df37397cf075365209cda583b19d653cecdbc63e632719762",
+    "daily_stake_limit_cents": 50000,
+    "auto_exclusion_until": null,
+    "flags": {},
+    "created_at": "2024-03-11T09:20:00Z"
+  },
+  {
+    "id": "C-000102",
+    "first_name": "Karim",
+    "last_name": "Benali",
+    "birth_date": "1995-09-03",
+    "email": "karim.benali@example.test",
+    "agency_id": "AG-ARA-01",
+    "kyc_level": 0,
+    "kyc_status": "pending",
+    "account_status": "active",
+    "balance_cents": 12000,
+    "iban_last4": null,
+    "iban_hash": null,
+    "daily_stake_limit_cents": 10000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "documents_requested": true,
+      "documents_received": false,
+      "kyc_deadline": "2026-12-24"
+    },
+    "created_at": "2026-12-15T10:05:00Z"
+  },
+  {
+    "id": "C-000103",
+    "first_name": "Léa",
+    "last_name": "Dubois",
+    "birth_date": "1992-01-27",
+    "email": "lea.dubois@example.test",
+    "agency_id": "AG-ARA-02",
+    "kyc_level": 1,
+    "kyc_status": "verified",
+    "account_status": "auto_excluded",
+    "balance_cents": 6000,
+    "iban_last4": "4391",
+    "iban_hash": "e7bc718770378a651bfd11812f340fa406a470c9f8fc7357a468d605898cb9a6",
+    "daily_stake_limit_cents": 50000,
+    "auto_exclusion_until": "2027-01-18T09:00:00Z",
+    "flags": {
+      "auto_exclusion_days": 30,
+      "auto_exclusion_source": "agency",
+      "auto_exclusion_request_id": "T-2026-0043"
+    },
+    "created_at": "2025-02-14T14:30:00Z"
+  },
+  {
+    "id": "C-000104",
+    "first_name": "Marc",
+    "last_name": "Lefèvre",
+    "birth_date": "1979-11-15",
+    "email": "marc.lefevre@example.test",
+    "agency_id": "AG-IDF-01",
+    "kyc_level": 1,
+    "kyc_status": "verified",
+    "account_status": "suspended",
+    "balance_cents": 290000,
+    "iban_last4": "2207",
+    "iban_hash": "7d3a5a7c23eb7577c111585a2105bb5c29625f363fcf5a418b9f03b83b04db52",
+    "daily_stake_limit_cents": 50000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "third_party_iban_requested": true,
+      "fraud_review": true,
+      "aml_alert": "AML-2026-0031",
+      "suspended_at": "2026-12-18T09:10:00Z"
+    },
+    "created_at": "2023-06-22T11:00:00Z"
+  },
+  {
+    "id": "C-000105",
+    "first_name": "Sofia",
+    "last_name": "Moreau",
+    "birth_date": "1990-06-08",
+    "email": "sofia.moreau@example.test",
+    "agency_id": "AG-OCC-01",
+    "kyc_level": 1,
+    "kyc_status": "verified",
+    "account_status": "active",
+    "balance_cents": 0,
+    "iban_last4": "5563",
+    "iban_hash": "5a58661986cf832bac06369f5538dcdd6ff9fb8da1d7b3b9ab8a9afd48b3f0b2",
+    "daily_stake_limit_cents": 20000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "non_runner_refund_pending": true
+    },
+    "created_at": "2024-09-05T16:45:00Z"
+  },
+  {
+    "id": "C-000106",
+    "first_name": "Thomas",
+    "last_name": "Girard",
+    "birth_date": "1983-03-22",
+    "email": "thomas.girard@example.test",
+    "agency_id": "AG-HDF-01",
+    "kyc_level": 2,
+    "kyc_status": "verified",
+    "account_status": "active",
+    "balance_cents": 100000,
+    "iban_last4": "9016",
+    "iban_hash": "66b2c722b8203632b494ccde74678bad65220b1b231758847fa433f76b4dc923",
+    "daily_stake_limit_cents": 1500000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "third_party_iban_requested": true
+    },
+    "created_at": "2022-11-30T08:15:00Z"
+  },
+  {
+    "id": "C-000107",
+    "first_name": "Amina",
+    "last_name": "Diallo",
+    "birth_date": "1998-08-30",
+    "email": "amina.diallo@example.test",
+    "agency_id": "AG-NA-01",
+    "kyc_level": 0,
+    "kyc_status": "pending",
+    "account_status": "active",
+    "balance_cents": 20000,
+    "iban_last4": null,
+    "iban_hash": null,
+    "daily_stake_limit_cents": 10000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "cumulative_deposits_cents": 20000,
+      "deposit_limit_reached": true
+    },
+    "created_at": "2026-12-10T12:30:00Z"
+  },
+  {
+    "id": "C-000108",
+    "first_name": "Julien",
+    "last_name": "Rousseau",
+    "birth_date": "1986-12-02",
+    "email": "julien.rousseau@example.test",
+    "agency_id": "AG-GE-01",
+    "kyc_level": 1,
+    "kyc_status": "verified",
+    "account_status": "auto_excluded",
+    "balance_cents": 14000,
+    "iban_last4": "1184",
+    "iban_hash": "2e47bc05533b99e104517ee9a3c466a26821f3a4a476dff41b32bef7e4dc7898",
+    "daily_stake_limit_cents": 10000,
+    "auto_exclusion_until": "2026-12-26T14:00:00Z",
+    "flags": {
+      "auto_exclusion_days": 7,
+      "auto_exclusion_source": "online",
+      "auto_exclusion_started_at": "2026-12-19T14:00:00Z"
+    },
+    "created_at": "2025-05-19T18:20:00Z"
+  },
+  {
+    "id": "C-000109",
+    "first_name": "Inès",
+    "last_name": "Bernard",
+    "birth_date": "1975-02-18",
+    "email": "ines.bernard@example.test",
+    "agency_id": "AG-PACA-01",
+    "kyc_level": 2,
+    "kyc_status": "verified",
+    "account_status": "active",
+    "balance_cents": 90000,
+    "iban_last4": "6620",
+    "iban_hash": "2300f871224d47895f9e95098883f434f77c220070c48a337458501521295248",
+    "daily_stake_limit_cents": 2000000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "enhanced_review": false
+    },
+    "created_at": "2021-04-07T09:45:00Z"
+  },
+  {
+    "id": "C-000110",
+    "first_name": "Lucas",
+    "last_name": "Petit",
+    "birth_date": "2009-02-10",
+    "email": "lucas.petit@example.test",
+    "agency_id": "AG-NA-01",
+    "kyc_level": 0,
+    "kyc_status": "pending",
+    "account_status": "suspended",
+    "balance_cents": 5000,
+    "iban_last4": null,
+    "iban_hash": null,
+    "daily_stake_limit_cents": 5000,
+    "auto_exclusion_until": null,
+    "flags": {
+      "suspected_minor": true,
+      "account_blocked_at": "2026-12-18T16:40:00Z"
+    },
+    "created_at": "2026-12-18T16:25:00Z"
+  }
+]

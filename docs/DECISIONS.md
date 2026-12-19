@@ -1,0 +1,397 @@
+# Décisions d'architecture — Guichet IA (PariDemo)
+
+> Journal des décisions d'architecture (ADR) du projet **Guichet IA**, assistant interne fictif de
+> l'opérateur de paris **PariDemo**. Chaque décision précise le contexte, le choix retenu, les
+> alternatives écartées et les conséquences concrètes pour l'implémentation et l'exploitation.
+> Format : contexte → décision → alternatives → conséquences → vérification.
+
+## ADR-001 — API FastAPI sans état, montée en charge horizontale
+
+**Contexte.** Plusieurs instances doivent pouvoir traiter n'importe quelle requête derrière un
+répartiteur, sans perte de session ni d'approbation en cours lors d'un redémarrage.
+
+**Décision.** FastAPI + Pydantic v2, processus sans état. Aucun état métier, compteur, cache
+utilisateur ou graphe n'est conservé en mémoire locale. Les jetons d'accès sont signés et de courte
+durée (15 min) ; les jetons de renouvellement sont opaques et leur empreinte est stockée côté
+serveur. Les permissions sont recalculées côté serveur à partir du rôle et de l'agence, jamais
+déduites d'une simple revendication du client. Les checkpoints LangGraph sont dans PostgreSQL, les
+notifications SSE passent par Redis Pub/Sub, les quotas et verrous dans Redis.
+
+**Alternatives écartées.** Sessions serveur en mémoire ou fichiers locaux (incompatibles avec
+plusieurs instances) ; sticky sessions comme seule solution (ne protège pas d'un redémarrage) ;
+jetons JWT portant les permissions elles-mêmes (une révocation de rôle serait trop lente).
+
+**Conséquences.** Une instance peut être ajoutée ou retirée à tout moment. Toute écriture partagée
+passe par PostgreSQL ou Redis. Une indisponibilité Redis dégrade les protections : les écritures et
+appels LLM sont refusés (`fail-closed`), ce qui est préférable à un contournement silencieux des
+quotas et de l'idempotence.
+
+**Vérification.** Test à deux instances API partageant PostgreSQL et Redis ; test de redémarrage
+pendant une attente d'approbation ; test d'expiration et de révocation de jeton.
+
+## ADR-002 — SQLAlchemy 2 asynchrone avec `asyncpg` et pool borné
+
+**Contexte.** Les routes appellent la base, Redis et parfois un LLM. Un accès synchrone bloquant
+limiterait le nombre de requêtes concurrentes par instance et un pool non borné saturerait
+PostgreSQL en cas de pic.
+
+**Décision.** SQLAlchemy 2 en mode asynchrone avec `asyncpg`. Pool configurable par variables
+d'environnement (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`,
+`DB_POOL_RECYCLE_SECONDS`, `DB_POOL_PRE_PING`). Les transactions sont courtes et une connexion
+n'est jamais détenue pendant un appel LLM ou HTTP externe. Des timeouts `statement_timeout` et
+`lock_timeout` sont appliqués par défaut. Le code reste compatible avec un pooler externe type
+PgBouncer en mode transaction : aucune session ne stocke d'état applicatif entre requêtes.
+
+**Alternatives écartées.** SQLAlchemy synchrone exécuté dans un threadpool (plus difficile à
+raisonner, consomme des threads sous forte concurrence) ; accès SQL brut dispersé (pas de typage ni
+de migrations cohérentes) ; pool par requête (coût de connexion et saturation).
+
+**Conséquences.** Les tests d'intégration utilisent la même pile asynchrone sur une base de test
+dédiée. Les requêtes lentes sont visibles dans les traces OTel et les métriques de pool. Une
+transaction ne doit jamais englober un appel réseau externe.
+
+**Vérification.** Test de libération de connexion pendant un faux appel LLM lent ; test des
+timeouts SQL ; métriques de pool exposées et testées.
+
+## ADR-003 — PostgreSQL + pgvector et recherche hybride
+
+**Contexte.** Il faut stocker les données métier, le journal d'audit, les checkpoints du graphe et
+rechercher des passages documentaires en français, y compris sur des chiffres, des dates et des
+références de documents.
+
+**Décision.** PostgreSQL 16 avec l'extension `pgvector` comme source de vérité unique. La recherche
+est hybride : similarité cosinus vectorielle (index HNSW `vector_cosine_ops`) et recherche plein
+texte française (`tsvector` + index GIN), fusionnées par Reciprocal Rank Fusion (RRF) avec un seuil
+de pertinence. Les chunks appartiennent à un couple `(document_id, document_version)` ; une seule
+version par document est `active`.
+
+**Alternatives écartées.** Base vectorielle dédiée (deux sources de vérité, sauvegardes et
+transactions croisées plus complexes) ; recherche vectorielle seule (moins fiable sur les montants
+et seuils exacts) ; recherche mot-clé seule (manque les reformulations en langage naturel).
+
+**Conséquences.** Les migrations et index sont gérés par Alembic. Un changement de modèle
+d'embeddings impose une réindexation complète par le worker, sans couper la recherche grâce au
+versionnement des documents. Le filtrage par version active évite de citer un ancien règlement.
+
+**Vérification.** Jeu doré de 50 questions du corpus ; Hit@3 ≥ 0,9 ; test de question hors corpus
+sous le seuil ; test de bascule de version pendant une recherche.
+
+## ADR-004 — Embeddings locaux multilingues avec `fastembed`
+
+**Contexte.** Le corpus et les questions sont en français ; l'application doit fonctionner en démo
+et en CI sans dépendre d'un service d'embeddings payant ou réseau.
+
+**Décision.** `fastembed` avec le modèle multilingue
+`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions), téléchargé dans le
+`.cache/` du projet en développement. En production, le modèle est pré-téléchargé au build de
+l'image ou monté depuis un volume partagé en lecture seule ; aucune instance ne le télécharge à la
+volée.
+
+**Alternatives écartées.** API d'embeddings distante (coût, latence, dépendance réseau, données
+envoyées dehors) ; modèle français monolingue (moins robuste aux mélanges de termes anglais du
+code et des documents) ; modèle trop volumineux (empreinte mémoire et temps de démarrage
+incompatibles avec plusieurs instances).
+
+**Conséquences.** La dimension 384 est fixée dans `EMBEDDING_DIMENSIONS` et dans la colonne
+`vector(384)`. Le cache local ne doit jamais être commité ni inclus dans l'image via `.env.dev`.
+Un changement de modèle nécessite une migration de dimension ou une nouvelle table et une
+réindexation par job.
+
+**Vérification.** Test d'ingestion avec cache local ; test que le modèle n'est pas téléchargé
+pendant les tests ; mesure de latence d'embedding et de taille mémoire dans la CI ou en local.
+
+## ADR-005 — Redis pour la coordination et file de tâches `arq` avec worker séparé
+
+**Contexte.** L'API doit rester réactive, limiter les abus, partager un disjoncteur entre
+instances, diffuser les approbations en temps réel et déléguer les traitements longs (ingestion,
+réindexation, rétention de l'audit, exports).
+
+**Décision.** Redis 7 porte : le cache de retrieval, le rate limiting et les quotas (scripts Lua
+atomiques), les verrous et clés d'idempotence, l'état partagé du disjoncteur, le Pub/Sub SSE et la
+**file de tâches `arq`**. Un déploiement worker distinct exécute les jobs `arq` avec concurrence,
+timeouts, nouvelles tentatives et identifiants idempotents. Les migrations Alembic restent un job
+dédié, pas un effet de bord du démarrage de l'API.
+
+**Alternatives écartées.** `BackgroundTasks` FastAPI (perdu au redémarrage, pas de reprise ni de
+suivi) ; Celery + RabbitMQ (pile plus lourde pour un besoin majoritairement Python/asyncio) ;
+cron dans le conteneur API (couplage et duplication entre instances) ; état en mémoire (incompatible
+avec plusieurs instances).
+
+**Conséquences.** Un job d'ingestion est rejouable sans doublon grâce à une clé dérivée du contenu
+et du modèle. Une panne de l'API n'interrompt pas une ingestion. La profondeur de file, la durée
+des jobs et les échecs sont exposés en métriques Prometheus. En développement, le worker se lance à
+part avec les mêmes variables d'environnement que l'API.
+
+**Vérification.** Test de rejeu d'ingestion après crash ; test de réindexation pendant une recherche
+concurrente ; test de visibilité d'un job échoué ; test SSE entre deux instances.
+
+## ADR-006 — Résilience des appels LLM et mode démo déterministe
+
+**Contexte.** Un fournisseur LLM peut être lent, limiter le débit ou tomber en panne. Aucune clé
+n'est fournie dans l'environnement de développement ni de CI, mais toute l'application doit tourner
+et les tests doivent passer sans appel réseau.
+
+**Décision.** Sans `LLM_API_KEY`, l'application utilise un faux LLM déterministe à base de règles et
+de gabarits (`llm_mode=demo`) ; les tests bloquent les sockets sortantes. Avec une clé, le client
+`langchain-openai` asynchrone appelle l'API compatible OpenAI configurée par `LLM_BASE_URL`,
+`LLM_API_KEY` et `LLM_MODEL`. Chaque appel applique un timeout explicite, au plus
+`LLM_MAX_RETRIES` tentatives avec attente exponentielle et jitter sur les erreurs transitoires
+(timeout, 429, 5xx) uniquement, une échéance globale de requête et un plafond de tokens. Un
+disjoncteur partagé dans Redis passe en `open` au-delà d'un seuil d'échecs, puis sonde en
+`half-open`. Un fournisseur de secours compatible OpenAI (`LLM_FALLBACK_*`) peut prendre le relais.
+Si les deux échouent ou si le disjoncteur reste ouvert, l'agent applique **fail-closed** : aucune
+action d'outil d'écriture, escalade humaine tracée.
+
+**Alternatives écartées.** Retry infini ou sans backoff (amplifie les pannes et sature l'échéance) ;
+disjoncteur uniquement en mémoire (état différent par instance) ; bascule silencieuse vers le mode
+démo quand une clé réelle est configurée (tromperait l'utilisateur sur le mode utilisé).
+
+**Conséquences.** Le mode `demo` et le mode `live` partagent le même graphe, les mêmes politiques,
+les mêmes outils et les mêmes garde-fous. Les métriques exposent les appels, les tokens, l'état du
+disjoncteur et les bascules de secours ; les logs indiquent clairement `llm_mode` et le modèle.
+Aucune clé n'est cherchée sur le serveur ni journalisée.
+
+**Vérification.** Tests unitaires de retry/backoff, timeout, disjoncteur, bascule secours et
+fail-closed ; test de non-appel réseau en mode demo ; test qu'une erreur 4xx n'est pas réessayée.
+
+## ADR-007 — Outils typés, permissions en intersection et validation humaine 4 yeux
+
+**Contexte.** Les agents IA ne doivent pas disposer de plus de droits que l'employé, ni exécuter
+seuls une action financière ou une décision de conformité.
+
+**Décision.** Chaque outil est une fonction Python typée avec un schéma Pydantic fermé ; aucun SQL
+libre, aucun HTTP générique, aucun `**kwargs`, aucune concaténation SQL. La permission effective est
+l'intersection du rôle humain, du profil de l'agent et du profil de l'outil. Les actions sont
+classées en lecture, écriture directe autorisée (auto-exclusion, baisse de limite, annulation dans
+la fenêtre des 5 minutes, création de réclamation ou d'alerte, etc.) et écriture sensible
+(remboursement exceptionnel, gel, levée de gel, décision KYC, clôture). Une action sensible est
+proposée avec arguments et empreinte SHA-256, puis validée par un humain différent du demandeur et
+de l'agent selon le principe des 4 yeux. Seuils : ≤ 150 € un approbateur habilité ; > 150 € et
+≤ 1 500 € superviseur ou conformité ; > 1 500 € double validation superviseur puis conformité. Une
+approbation expire après 24 h et toute modification d'arguments l'invalide. Les réponses motivées et
+les décisions défavorables sont également validées par l'humain habilité.
+
+**Alternatives écartées.** Laisser le LLM appeler des APIs arbitraires (surface d'attaque
+incontrôlable) ; validation humaine uniquement côté interface (contournable par API) ; auto-validation
+par le demandeur ou un agent (viole les 4 yeux) ; rendre toutes les écritures sensibles (bloquerait
+l'auto-exclusion protectrice immédiate).
+
+**Conséquences.** Le registre d'outils et la politique sont la seule voie d'exécution ; même en mode
+démo, les mêmes contrôles s'appliquent. Les outils de changement d'IBAN, de versement tiers, de
+suppression d'audit ou d'accès aux secrets n'existent pas. Les refus sont explicites et journalisés.
+La procédure opérationnelle complète est dans `corpus/13-glossaire.md`,
+`corpus/15-securite-comptes-acces.md` et `corpus/17-actions-sensibles-validation-humaine.md`.
+
+**Vérification.** Matrice croisée rôles × outils ; tests d'arguments invalides ; test
+d'auto-approbation refusée ; test d'altération d'arguments entre proposition et exécution ; test
+d'action sensible sans approbation.
+
+## ADR-008 — Idempotence des actions d'outils
+
+**Contexte.** Un double clic, un rejeu réseau, une reprise de graphe ou deux instances concurrentes
+ne doivent jamais produire deux remboursements ou deux écritures.
+
+**Décision.** Toute action mutante porte une clé d'idempotence. Pour une action proposée par un
+agent, elle est dérivée de façon déterministe de `(run_id, action, hash des arguments canoniques)` ;
+pour une action HTTP de console, l'en-tête `Idempotency-Key` est obligatoire et lié à l'employé.
+Redis (`SET NX EX`) fournit un verrou rapide, mais la source de vérité est la contrainte unique
+`TOOL_CALL.idempotency_key` en PostgreSQL (et la proposition d'approbation). Même clé + mêmes
+arguments → résultat initial rejoué sans nouvel effet ; même clé + arguments différents →
+`409 Conflict` sans exécution. L'approbation est liée au hash des arguments.
+
+**Alternatives écartées.** Déduplication uniquement applicative en mémoire (perdue au redémarrage
+et non partagée) ; clé aléatoire par requête (ne protège pas du rejeu) ; contrainte uniquement
+Redis (perte possible en cas d'éviction ou de restauration).
+
+**Conséquences.** Les actions sont sûres à réessayer côté client. Les tests concurrents doivent
+vérifier qu'une seule ligne d'exécution est créée. Les clés expirées côté Redis restent protégées
+par la contrainte PostgreSQL ; la table des clés est purgée selon une politique de rétention
+documentée.
+
+**Vérification.** Test de deux requêtes simultanées avec la même clé ; test de rejeu après
+redémarrage ; test même clé + arguments modifiés → 409 ; test qu'un remboursement n'est exécuté
+qu'une fois.
+
+## ADR-009 — Limite de débit et quotas dans Redis
+
+**Contexte.** Un poste interne compromis, une boucle d'agent ou un usage abusif ne doit pas épuiser
+les connexions PostgreSQL, le budget LLM ou saturer la file d'ingestion.
+
+**Décision.** Limiteur atomique en Lua (fenêtre glissante + burst) par employé, agence, IP et route,
+avec en-têtes `RateLimit-*` et réponse `429` + `Retry-After`. Des quotas métier persistants dans
+Redis limitent en plus les appels LLM par employé, par agence et par jour, les tokens et les
+ingestions simultanées. Les routes coûteuses (création de demande, LLM, ingestion) ont un coût plus
+élevé. En cas d'indisponibilité de Redis, les écritures et appels LLM sont refusés et
+`/health/ready` échoue.
+
+**Alternatives écartées.** Limiteur en mémoire par instance (contournable en changeant d'instance) ;
+limiteur uniquement au niveau de l'Ingress (ne connaît pas l'employé ni le quota métier) ; laisser
+Redis en mode dégradé sans protection (risque de saturation et de dépassement de budget).
+
+**Conséquences.** La protection est cohérente entre instances et observable en métriques. Les tests
+doivent simuler Redis indisponible pour vérifier le comportement fail-closed et la readiness.
+
+**Vérification.** Test de dépassement de débit et d'en-têtes ; test de quota LLM journalier ; test
+Redis coupé → écriture refusée et `/health/ready` en 503.
+
+## ADR-010 — Observabilité : logs JSON, OpenTelemetry, Prometheus et sondes
+
+**Contexte.** En production multi-instances, il faut corréler une requête, un job, une étape de
+graphe, un appel d'outil et un événement d'audit, sans jamais journaliser de secret ni de PII.
+
+**Décision.** Logs **JSON structurés** sur stdout (horodatage UTC, niveau, service, environnement,
+version, `trace_id`, `span_id`, `request_id`, route/job, latence, statut, employé pseudonymisé) avec
+un processeur de rédaction partagé. Traces **OpenTelemetry** exportées en OTLP (requête HTTP, SQL,
+Redis, étape de graphe, retrieval, outil, LLM, job), propagation W3C `traceparent` et corrélation
+avec le `trace_id` de l'audit. Métriques **Prometheus** sur `/metrics` : HTTP, pool SQL, retrieval,
+LLM (tokens, latence, disjoncteur, secours), outils, approbations en attente, jobs `arq`, erreurs
+d'audit. `/metrics` est réservé au réseau interne (NetworkPolicy Kubernetes, non publié sur
+l'Ingress). Sondes `/health/live` (processus seul) et `/health/ready` (PostgreSQL, Redis, version
+Alembic attendue ; le LLM n'est pas bloquant). Aucun secret ni PII dans les logs, les spans ou les
+métriques.
+
+**Alternatives écartées.** Logs texte libres (difficiles à corréler) ; agent APM propriétaire imposé
+(la pile OTel/Prometheus est standard et ouverte) ; exposer `/metrics` publiquement (fuite
+d'information) ; faire dépendre la readiness du LLM (rendrait l'application indisponible alors
+qu'elle sait fonctionner en mode démo/escalade).
+
+**Conséquences.** Les tests vérifient la présence du `trace_id` dans les logs et les spans, l'absence
+de secret/PII, les codes des sondes et l'exposition des métriques clés. Le collecteur OTLP est
+optionnel en développement (`OTEL_ENABLED=false`).
+
+**Vérification.** Tests de logs JSON et rédaction ; test `/metrics` ; test `/health/live` sans
+dépendance ; test `/health/ready` 503 si DB/Redis HS ; test de corrélation trace/audit.
+
+## ADR-011 — Migrations Alembic sans coupure et index adaptés
+
+**Contexte.** Une mise à jour de schéma ne doit pas bloquer les écritures ni casser les instances
+encore sur la version précédente pendant un déploiement progressif.
+
+**Décision.** Migrations expand/contract compatibles N et N-1 : ajout de colonnes nullables ou avec
+valeur par défaut, déploiement du code, nettoyage dans une release ultérieure. En production, les
+index sont créés avec `CREATE INDEX CONCURRENTLY` hors transaction (bloc `autocommit_block`), les
+contraintes lourdes ajoutées `NOT VALID` puis validées séparément, avec `lock_timeout` et
+`statement_timeout` courts. Les migrations tournent dans un **Job Kubernetes** avant la mise à jour
+des Deployments ; les migrations de données volumineuses passent par des jobs `arq` par lots. Les
+index sont listés au § 3.2 du plan (HNSW, GIN, index uniques partiels, index de liste, index
+d'audit).
+
+**Alternatives écartées.** `Base.metadata.create_all` au démarrage (pas d'historique, conflits entre
+instances) ; migrations dans le conteneur API au boot (course entre replicas et rollback
+impossible) ; `ALTER TABLE` lourd dans une transaction longue (blocage des écritures).
+
+**Conséquences.** Chaque migration doit être testée en upgrade et downgrade sur une base de test. Un
+changement de modèle d'embeddings se traite par une nouvelle version de colonne/table et une
+réindexation, pas par un `ALTER` bloquant. La CI vérifie la présence des index attendus et le
+passage des migrations sur une base vide et sur le seed.
+
+**Vérification.** Test migration complète + downgrade ; test index `CONCURRENTLY` ; test seed sur
+schéma migré ; revue de compatibilité N-1 des requêtes.
+
+## ADR-012 — Journal d'audit en ajout seul, partitionné et à rétention de 5 ans
+
+**Contexte.** Les décisions des agents et les actions sensibles doivent être traçables, infalsifiables
+et conservées conformément au document 14, sans faire grossir indéfiniment une table unique.
+
+**Décision.** `AUDIT_EVENT` est partitionnée par mois sur `created_at`, en ajout seul, avec chaînage
+`prev_hash`/`event_hash` (SHA-256 du payload canonique expurgé et de l'horodatage). Le rôle
+applicatif n'a que `INSERT`/`SELECT` ; aucune mise à jour ni suppression n'est exposée par l'API ou
+un outil LLM. Un job `arq` quotidien vérifie la chaîne et calcule une ancre journalière. La rétention
+par défaut est de **5 ans** (`AUDIT_RETENTION_DAYS=1826`, minimum non réductible), alignée sur le
+document 14. Un job nocturne archive (si activé) les partitions échues dans un stockage à écriture
+unique, vérifie l'archive puis détache et supprime la partition ; la purge écrit elle-même un
+événement d'audit et un mode dry-run permet de la tester. Les journaux techniques JSON ont une
+rétention courte distincte (90 jours) et ne contiennent pas de PII en clair.
+
+**Alternatives écartées.** Table non partitionnée avec `DELETE` périodique (coûteux, verrouille et
+ne garantit pas l'immutabilité) ; suppression manuelle par un administrateur (risque de fraude
+interne) ; rétention infinie (coût et exposition inutiles) ; rétention plus courte que les pièces
+KYC (incohérente avec le document 14).
+
+**Conséquences.** Les sauvegardes doivent inclure les partitions et les ancres. Une vérification de
+chaîne détecte toute altération ; les tests de privilèges vérifient qu'aucun rôle applicatif ne peut
+modifier une ligne. L'archivage externe est optionnel en démo (`AUDIT_ARCHIVE_ENABLED=false`).
+
+**Vérification.** Test de chaîne valide puis altérée ; test d'insertion seule pour le rôle
+applicatif ; test dry-run de sélection des partitions échues ; test de purge tracée ; test de
+rétention configurée.
+
+## ADR-013 — Configuration 12-factor, secrets hors image et manifests Kubernetes
+
+**Contexte.** Le même artefact doit tourner en développement, CI, préproduction et production sans
+contenir de secret ni dépendre d'un fichier local.
+
+**Décision.** Configuration lue depuis l'environnement avec `pydantic-settings` et validée au
+démarrage. `.env.dev` est utilisé uniquement en développement local, ignoré par git, jamais affiché,
+journalisé ni commité ; `.env.example` contient des valeurs factices. L'image Docker multi-étapes
+est non-root, avec système de fichiers lecture seule, sans capacités supplémentaires, et
+`.dockerignore` exclut `.env*`, `.git`, `.venv`, `.cache/` local et les artefacts de test. En
+Kubernetes, la configuration non sensible est dans un ConfigMap, les secrets dans des Secrets gérés
+par la plateforme (External Secrets / CSI), les Deployments API et worker sont séparés, avec HPA,
+PDB, NetworkPolicy, Job de migration, probes et ServiceMonitor. En mode production, le modèle
+d'embeddings est pré-téléchargé au build ou provient d'un volume en lecture seule. `LLM_*` est lu
+depuis l'environnement ; aucune clé n'est cherchée sur le serveur ; secrets absents des logs.
+
+**Alternatives écartées.** Copier `.env` dans l'image (fuite de secrets) ; fichiers de configuration
+par environnement dans le dépôt (dérive et secrets versionnés) ; exécution en root (surface
+d'attaque inutile) ; demander les secrets à un service externe non prévu (hors périmètre).
+
+**Conséquences.** Les variables obligatoires sont validées au démarrage ; une variable manquante
+empêche un démarrage incohérent. La CI recherche les secrets, inspecte l'image et valide
+statiquement les manifests (`kubeconform`). Docker et Kubernetes ne pouvant pas être exécutés dans
+l'environnement local de cette étape, leur validation est statique et signalée dans `SUIVI.md`.
+
+**Vérification.** Test de configuration manquante/invalide ; test que `.env.dev` n'est pas suivi par
+git ; inspection de l'image (`docker inspect` en CI) ; `kubeconform` ; grep de secrets.
+
+## ADR-014 — Console web interne légère, sans chaîne Node
+
+**Contexte.** La démo doit être lisible en 10 minutes par un recruteur technique, sans installer un
+écosystème frontend ni multiplier les processus.
+
+**Décision.** Une console web interne légère en HTML/JS servi par FastAPI (sans build ni dépendance
+npm), complétée par Swagger/OpenAPI. Elle montre les demandes, la trace, les sources, les
+approbations en attente, le journal d'audit, l'état `llm_mode` et les métriques principales. Elle
+appelle les mêmes endpoints authentifiés et applique les mêmes règles serveur ; elle n'a aucun
+privilège propre.
+
+**Alternatives écartées.** Application React séparée (coût de build, image et déploiement
+supplémentaires pour un besoin de démonstration interne) ; interface en ligne de commande seule
+(moins parlante pour montrer les validations et la traçabilité).
+
+**Conséquences.** Un seul artefact API sert l'interface et l'OpenAPI. La console reste désactivable
+par `CONSOLE_ENABLED=false` en production si seuls les postes internes via API sont voulus. Les
+tests d'API restent la source de vérité des contrats.
+
+**Vérification.** Test de chargement de la console ; parcours de démonstration complet via l'API et
+la console ; test que la console ne contourne aucune autorisation.
+
+## ADR-015 — Corpus et seed fictifs, versionnés et cohérents
+
+**Contexte.** La qualité des réponses, des garde-fous et de la démo dépend d'un corpus documentaire
+précis et de données de démonstration réalistes, sans aucune donnée réelle ni ressemblance avec un
+opérateur existant.
+
+**Décision.** Le corpus comprend **17 documents Markdown** en français dans `corpus/` (documents 01
+à 17), avec en-tête YAML (`doc_id`, `title`, `version`, `effective_date`, `owner`, `classification`,
+`tags`). Les règles fictives (retenue de 10 % au-delà de 1 000 € de gain net par ticket, plafonds
+N0/N1/N2, délais, 42 agences, 2FA, 4 yeux) sont cohérentes entre documents et seed. Le seed
+`seed/clients.json`, `seed/tickets.json`, `seed/payments.json` couvre 10 clients, 10 demandes
+`T-2026-0041` à `T-2026-0050` et 19 opérations `P-2026-000101` à `P-2026-000119`, avec des
+scénarios alignés sur la démo (gain 1 520 €, KYC N0, auto-exclusion, fraude/IBAN tiers, non-partant,
+injection de prompt, réclamation de délai, mineur présumé). Aucun IBAN complet, numéro de carte,
+pièce d'identité ou secret n'y figure : seuls les 4 derniers chiffres d'IBAN et une empreinte
+factice sont présents. L'ingestion vérifie le SHA-256 de chaque document et versionne les
+documents ; le chargeur de seed est idempotent et réservé au développement/démo/tests.
+
+**Alternatives écartées.** Corpus généré au hasard ou sans chiffres (réponses non vérifiables) ;
+données de démo copiées d'un opérateur réel (prohibé et dangereux) ; seed non idempotent (tests et
+démo non reproductibles).
+
+**Conséquences.** Les tests RAG et d'évaluation s'appuient sur des réponses factuelles précises. Un
+changement de règle impose de mettre à jour le ou les documents concernés, le seed si nécessaire et
+le jeu doré. Toute référence de document dans une réponse est vérifiable.
+
+**Vérification.** Validation JSON du seed et du frontmatter ; test de cohérence des références et
+des montants ; test que le seed est rejouable sans doublon ; test de SHA-256 du corpus ; scan
+confirmant l'absence d'IBAN complet ou de secret.

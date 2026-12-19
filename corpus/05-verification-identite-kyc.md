@@ -1,5 +1,5 @@
 ---
-doc_id: 05-verification-identite
+doc_id: 05-verification-identite-kyc
 title: "Vérification de l'identité (KYC) et IBAN"
 version: "3.2"
 effective_date: "2026-07-01"

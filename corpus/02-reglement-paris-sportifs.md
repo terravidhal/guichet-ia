@@ -95,7 +95,7 @@ Règles générales :
   diminué de la mise.
 - La retenue sur les gains s'applique selon la règle du document 03 (10 % de la fraction du gain
   net supérieure à 1 000 €).
-- Un pari est gagnant si la sélection se réalisé exactement. Le nul est une issue distincte pour
+- Un pari est gagnant si la sélection se réalise exactement. Le nul est une issue distincte pour
   les marchés 1N2 ; sur un handicap ou un total entier, une égalité parfaite rembourse la
   sélection (cote ramenée à 1,00).
 - Les gains sont crédités sur le compte client ou payés en agence selon le document 03 : en

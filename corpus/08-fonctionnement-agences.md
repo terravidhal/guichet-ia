@@ -100,7 +100,8 @@ En cas de panne du terminal ou de perte de connexion :
 - Un collaborateur ne peut pas utiliser son compte ou celui d'un tiers pour contourner un plafond,
   une auto-exclusion ou une suspension.
 - Toute opération sensible (remboursement, régularisation, ouverture de dossier fraude) suit les
-  règles d'approbation humaine du plan : un agent ne peut pas valider sa propre proposition.
+  règles d'approbation humaine du document 17 et du plan de garde-fous : un agent ne peut pas
+  valider sa propre proposition.
 - Les agents et conseillers ne divulguent jamais les coordonnées bancaires complètes d'un client,
   ni les images de pièces d'identité, ni les motifs d'un signalement de soupçon (document 11).
 - En cas de suspicion de fraude, d'agression, de tentative d'ouverture de compte pour un mineur ou
