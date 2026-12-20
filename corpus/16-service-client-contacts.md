@@ -27,16 +27,16 @@ d'IBAN. Les noms de domaine et numéros sont fictifs et réservés à la démons
 | Délégué à la protection des données | `dpo@paridemo.example` | Demande écrite | 1 mois (prolongeable 2 mois si complexe) |
 | Support interne Guichet IA | Console interne | Lundi à samedi 08 h 00 – 21 h 00 ; dimanche 09 h 00 – 19 h 00 | Traitement à la réouverture hors horaires |
 
-Adresses postales fictives : Service client — BP 90001 — 75000 Paris ; Service Réclamations —
-BP 90000 — 75000 Paris ; DPO — BP 90002 — 75000 Paris ; Médiateur des Jeux de PariDemo —
-BP 90003 — 75000 Paris.
+Adresses postales fictives : Service client — BP 90001 — quartier administratif ; Service Réclamations —
+BP 90000 — quartier administratif ; DPO — BP 90002 — quartier administratif ; Médiateur des Jeux de PariDemo —
+BP 90003 — quartier administratif.
 
 ## 2. Horaires des agences et des services
 
 - **42 agences** réparties dans 8 régions. Horaires standard : lundi à jeudi 09 h 00 – 19 h 30,
   vendredi et samedi 09 h 00 – 20 h 30, dimanche 10 h 00 – 19 h 00 (document 12).
-- **8 agences à horaires prolongés** (dont `AG-IDF-01`, `AG-ARA-02`, `AG-OCC-01`, `AG-NA-01`,
-  `AG-HDF-01`, `AG-GE-01`, `AG-PACA-01`, `AG-BRE-01`) restent ouvertes le vendredi et le samedi
+- **8 agences à horaires prolongés** (dont `AG-ZC-01`, `AG-ZN-02`, `AG-ZL-01`, `AG-ZS-01`,
+  `AG-ZO-01`, `AG-ZE-01`, `AG-ZV-01`, `AG-ZH-01`) restent ouvertes le vendredi et le samedi
   jusqu'à **22 h 00**.
 - Fermetures annuelles : 1er janvier, 1er mai et 25 décembre. Les opérations bancaires (virements,
   chèques) ne sont pas traitées les dimanches et jours fériés légaux.
@@ -58,7 +58,7 @@ BP 90003 — 75000 Paris.
 - **E-mail** : demandes écrites, pièces jointes et réclamations ; ne jamais envoyer de pièce
   d'identité ou de justificatif par e-mail non sécurisé, utiliser l'espace sécurisé.
 - **Agence** : dépôt d'une réclamation avec accusé de dépôt, paiement d'un ticket original,
-  dépôt en espèces (500 € maximum par jour et par client), ouverture de compte et information
+  dépôt en espèces (250 000 FCFA maximum par jour et par client), ouverture de compte et information
   sur le jeu responsable.
 - **Espace client** : seul canal permettant de modifier l'IBAN (avec 2FA et justificatif), de
   consulter les opérations et de gérer les limites personnelles ; l'auto-exclusion en ligne y est

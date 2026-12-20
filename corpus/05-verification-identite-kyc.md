@@ -28,11 +28,11 @@ tags: ["kyc", "identite", "iban", "niveaux", "conformite"]
 
 | Niveau | Statut | Conditions d'accès | Plafonds principaux |
 |---|---|---|---|
-| 0 | Découverte (non vérifié) | Aucun document validé | Dépôts cumulés ≤ 200 € ; retrait impossible ; mise hippique ≤ 100 €/ticket, sportive ≤ 300 €/ticket ; plafonds de mise du document 07 |
-| 1 | Confirmé | Pièce d'identité + selfie validés | Retraits possibles dans la limite de 2 000 €/jour et 5 000 €/30 jours glissants ; mise hippique ≤ 2 000 €/ticket, sportive ≤ 5 000 €/ticket |
-| 2 | Renforcé | Niveau 1 + justificatif de domicile + origine des fonds | Retraits jusqu'à 15 000 €/jour et 50 000 €/mois calendaire ; mises quotidiennes au-delà de 15 000 € après autorisation conformité, dans la limite de 25 000 €/jour |
+| 0 | Découverte (non vérifié) | Aucun document validé | Dépôts cumulés ≤ 100 000 FCFA ; retrait impossible ; mise hippique ≤ 50 000 FCFA/ticket, sportive ≤ 150 000 FCFA/ticket ; plafonds de mise du document 07 |
+| 1 | Confirmé | Pièce d'identité + selfie validés | Retraits possibles dans la limite de 1 000 000 FCFA/jour et 2 500 000 FCFA/30 jours glissants ; mise hippique ≤ 1 000 000 FCFA/ticket, sportive ≤ 2 500 000 FCFA/ticket |
+| 2 | Renforcé | Niveau 1 + justificatif de domicile + origine des fonds | Retraits jusqu'à 7 500 000 FCFA/jour et 25 000 000 FCFA/mois calendaire ; mises quotidiennes au-delà de 7 500 000 FCFA après autorisation conformité, dans la limite de 12 500 000 FCFA/jour |
 
-Le plafond de dépôt cumulé de 200 € du niveau 0 s'applique à la somme de tous les dépôts depuis
+Le plafond de dépôt cumulé de 100 000 FCFA du niveau 0 s'applique à la somme de tous les dépôts depuis
 l'ouverture du compte, tant que le niveau 1 n'est pas validé.
 
 ## 3. Passage au niveau 1 (Confirmé)
@@ -41,7 +41,7 @@ Pièces acceptées pour la pièce d'identité :
 
 - carte nationale d'identité en cours de validité (recto et verso) ;
 - passeport en cours de validité (pages d'identité) ;
-- titre de séjour en cours de validité, pour les ressortissants non européens.
+- titre de séjour en cours de validité, pour les ressortissants hors de la zone de démonstration.
 
 Le permis de conduire n'est pas accepté comme pièce d'identité principale. Une photographie ou un
 scan lisible est accepté ; les documents expirés, tronqués, illisibles ou manifestement retouchés
@@ -63,9 +63,9 @@ illisible ou incohérente, le client est invité à en envoyer une nouvelle dans
 
 Le niveau 2 est **obligatoire** dans les cas suivants :
 
-- dépôts cumulés supérieurs à **2 500 €** sur un mois calendaire ;
-- demande de retrait supérieure à **5 000 €** sur 30 jours glissants ;
-- demande de mise quotidienne supérieure à **15 000 €** ;
+- dépôts cumulés supérieurs à **1 250 000 FCFA** sur un mois calendaire ;
+- demande de retrait supérieure à **2 500 000 FCFA** sur 30 jours glissants ;
+- demande de mise quotidienne supérieure à **7 500 000 FCFA** ;
 - demande du service conformité (examen renforcé).
 
 Pièces demandées :

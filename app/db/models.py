@@ -189,7 +189,7 @@ class Payment(Base):
             name="ck_payments_status",
         ),
         CheckConstraint(
-            "method IN ('card', 'cash_agency', 'sepa_transfer', 'cheque')",
+            "method IN ('card', 'cash_agency', 'bank_transfer', 'cheque')",
             name="ck_payments_method",
         ),
         CheckConstraint("amount_cents >= 0", name="ck_payments_amount"),
@@ -211,7 +211,7 @@ class Payment(Base):
     amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     gross_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     withholding_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
-    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="EUR")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="XAF")
     iban_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     reference: Mapped[str] = mapped_column(String(300), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -478,6 +478,21 @@ class AuditChainHead(Base):
     )
     prev_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     last_event_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+
+
+class AuditChainAnchor(Base):
+    """Last hash purged for a shard, so retention drops keep chains verifiable."""
+
+    __tablename__ = "audit_chain_anchors"
+
+    chain_id: Mapped[int] = mapped_column(
+        SmallInteger, primary_key=True, autoincrement=False
+    )
+    last_event_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    last_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
     )

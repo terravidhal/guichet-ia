@@ -115,6 +115,13 @@ async def test_console_login_cookies_dashboard_and_logout(
     assert login_page.status_code == 200
     assert "Mode démo" in login_page.text
     assert "Connexion" in login_page.text
+    assert "Comptes de démonstration" in login_page.text
+    assert test_settings.seed_agent_email in login_page.text
+    assert test_settings.seed_agent_password.get_secret_value() in login_page.text
+    assert test_settings.seed_supervisor_email in login_page.text
+    assert test_settings.seed_supervisor_password.get_secret_value() in login_page.text
+    assert test_settings.seed_admin_email in login_page.text
+    assert test_settings.seed_admin_password.get_secret_value() in login_page.text
     assert 'lang="fr"' in login_page.text
     assert "guichet_csrf" in login_page.headers.get("set-cookie", "")
 
@@ -183,6 +190,8 @@ async def test_console_login_cookies_dashboard_and_logout(
     static_js = await client.get("/ui/static/app.js")
     assert static_js.status_code == 200
     assert "appendAnswerWithCitations" in static_js.text
+    assert "innerHTML" not in static_js.text
+    assert "textContent" in static_js.text
 
     root = await client.get("/", follow_redirects=False)
     assert root.status_code == 303
@@ -229,6 +238,8 @@ async def test_chat_sources_agent_badge_trace_and_document_pages(
     assert body["sources"]
     assert body["citations"]
     assert body["trace_id"]
+    assert "**" not in body["answer"]
+    assert "|" not in body["answer"]
 
     trace_page = await client.get(f"/ui/trace/{body['run_id']}")
     assert trace_page.status_code == 200
@@ -273,14 +284,14 @@ async def _create_temp_client(app: FastAPI) -> str:
                     last_name="Console",
                     birth_date=date(1990, 1, 1),
                     email=f"{client_id.lower()}@example.test",
-                    agency_id="AG-IDF-01",
+                    agency_id="AG-ZC-01",
                     kyc_level=1,
                     kyc_status="verified",
                     account_status="active",
-                    balance_cents=20_000,
+                    balance_cents=10_000_000,
                     iban_last4="4242",
                     iban_hash="0" * 64,
-                    daily_stake_limit_cents=50_000,
+                    daily_stake_limit_cents=25_000_000,
                     flags={},
                     created_at=now,
                 )
@@ -317,7 +328,7 @@ async def test_approval_queue_supervisor_review_and_idempotent_replay(
                 json={
                     "message": (
                         f"Réclamation : le client {temp_id} conteste le retard de "
-                        "paiement et demande un geste commercial de 20 €."
+                        "paiement et demande un geste commercial de 10 000 FCFA."
                     ),
                     "client_id": temp_id,
                 },
@@ -420,7 +431,87 @@ async def test_approval_queue_supervisor_review_and_idempotent_replay(
 
 
 def request_label_present(html: str) -> bool:
-    return "Geste commercial de 20,00 €" in html or "Geste commercial de 20,00" in html
+    return "Geste commercial de 10 000 FCFA" in html
+
+
+async def test_public_about_page_is_accessible_without_login(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/a-propos")
+    assert response.status_code == 200
+    assert "Guichet IA en six lignes" in response.text
+    assert response.text.count("<li>") >= 6
+    assert "https://github.com/terravidhal/guichet-ia" in response.text
+    assert "schema-flow" in response.text
+
+
+async def test_admin_reset_demo_requires_admin_and_resets_data(
+    app: FastAPI,
+    db_session: AsyncSession,
+    test_settings: Settings,
+) -> None:
+    from app.db.models import Payment
+
+    async with _web_client(app) as agent_client:
+        await _login_web(
+            agent_client,
+            test_settings,
+            test_settings.seed_agent_email,
+            test_settings.seed_agent_password.get_secret_value(),
+        )
+        agent_csrf = str(agent_client.cookies.get("guichet_csrf"))
+        chat = await agent_client.post(
+            "/ui/chat",
+            headers={"X-CSRF-Token": agent_csrf},
+            json={"message": "Quels sont les horaires des agences le samedi ?"},
+        )
+        assert chat.status_code == 200
+        forbidden = await agent_client.post(
+            "/ui/admin/reset-demo",
+            data={"csrf_token": agent_csrf},
+        )
+        assert forbidden.status_code == 403
+        assert "Accès refusé" in forbidden.text
+
+    async with _web_client(app) as admin_client:
+        await _login_web(
+            admin_client,
+            test_settings,
+            test_settings.seed_admin_email,
+            test_settings.seed_admin_password.get_secret_value(),
+        )
+        dashboard = await admin_client.get("/ui/")
+        assert dashboard.status_code == 200
+        assert "Remettre la démo à zéro" in dashboard.text
+        admin_csrf = str(admin_client.cookies.get("guichet_csrf"))
+        missing_csrf = await admin_client.post(
+            "/ui/admin/reset-demo", data={"csrf_token": "bad"}
+        )
+        assert missing_csrf.status_code == 403
+        reset = await admin_client.post(
+            "/ui/admin/reset-demo",
+            data={"csrf_token": admin_csrf},
+            follow_redirects=False,
+        )
+        assert reset.status_code == 303
+        assert reset.headers["location"] == "/ui/?notice=demo_reset"
+        after = await admin_client.get(reset.headers["location"])
+        assert after.status_code == 200
+        assert "remise à zéro" in after.text
+        runs = await db_session.scalar(
+            select(func.count()).select_from(AgentRun)
+        )
+        assert int(runs or 0) == 0
+        payments = await db_session.scalar(
+            select(func.count()).select_from(Payment)
+        )
+        assert int(payments or 0) == 19
+        reset_trace = await db_session.scalar(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(AuditEvent.action == "demo.reset")
+        )
+        assert int(reset_trace or 0) >= 1
 
 
 async def test_console_can_be_disabled(test_settings: Settings) -> None:
@@ -434,4 +525,5 @@ async def test_console_can_be_disabled(test_settings: Settings) -> None:
     ) as http:
         assert (await http.get("/ui/login")).status_code == 404
         assert (await http.get("/", follow_redirects=False)).status_code == 404
+        assert (await http.get("/a-propos")).status_code == 200
         assert (await http.get("/health/live")).status_code == 200

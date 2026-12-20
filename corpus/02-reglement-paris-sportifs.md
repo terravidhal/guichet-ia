@@ -33,7 +33,7 @@ pari en cours).
 
 Règles générales :
 
-- La cote minimale proposée est **1,05**. La mise minimale est de **2 €** par ticket.
+- La cote minimale proposée est **1,05**. La mise minimale est de **1 000 FCFA** par ticket.
 - Pour les sports collectifs, le score retenu est celui du temps réglementaire (90 minutes plus
   temps additionnel pour le football), hors prolongations et tirs au but, sauf marché explicitement
   libellé « qualification » ou « prolongations incluses ».
@@ -45,7 +45,7 @@ Règles générales :
 - En cas de sélection remboursée dans un combiné (handicap entier nul, événement annulé, etc.), la
   cote de cette sélection est ramenée à **1,00** et le combiné est recalculé avec les autres
   sélections.
-- Le gain net maximal par ticket sportif est plafonné à **50 000 €**. Un ticket dépassant ce
+- Le gain net maximal par ticket sportif est plafonné à **25 000 000 FCFA**. Un ticket dépassant ce
   plafond est refusé à l'enregistrement ou plafonné avec l'accord du client.
 
 ## 3. Enregistrement et clôture
@@ -94,12 +94,12 @@ Règles générales :
   multipliée par le produit des cotes des sélections gagnantes ; le gain net est égal au gain brut
   diminué de la mise.
 - La retenue sur les gains s'applique selon la règle du document 03 (10 % de la fraction du gain
-  net supérieure à 1 000 €).
+  net supérieure à 500 000 FCFA).
 - Un pari est gagnant si la sélection se réalise exactement. Le nul est une issue distincte pour
   les marchés 1N2 ; sur un handicap ou un total entier, une égalité parfaite rembourse la
   sélection (cote ramenée à 1,00).
 - Les gains sont crédités sur le compte client ou payés en agence selon le document 03 : en
-  espèces jusqu'à 999 € nets, par virement ou chèque au-delà.
+  espèces jusqu'à 500 000 FCFA nets, par virement ou chèque au-delà.
 
 ## 6. Capacités et intégrité des compétitions
 

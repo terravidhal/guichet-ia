@@ -35,6 +35,8 @@ def test_chart_metadata_and_templates_exist() -> None:
         "pdb.yaml",
         "pvc.yaml",
         "service.yaml",
+        "networkpolicy.yaml",
+        "servicemonitor.yaml",
     }
     assert expected == {path.name for path in (CHART_DIR / "templates").iterdir()}
 
@@ -52,6 +54,13 @@ def test_dev_and_prod_values_are_consistent_and_secret_free() -> None:
     assert prod["migrate"]["seed"] == "false"
     assert dev["ingress"]["enabled"] is False
     assert dev["migrate"]["seed"] == "true"
+    assert dev["networkPolicy"]["enabled"] is True
+    assert "ingress-nginx" in dev["networkPolicy"]["ingressNamespaces"]
+    assert "monitoring" in dev["networkPolicy"]["monitoringNamespaces"]
+    assert dev["serviceMonitor"]["enabled"] is False
+    assert prod["networkPolicy"]["enabled"] is True
+    assert prod["serviceMonitor"]["enabled"] is True
+    assert config_value(dev, "PUBLIC_DEMO") == "true"
     for values in (dev, prod):
         config = cast(dict[str, Any], values["config"])
         assert config["EMBEDDING_LOCAL_FILES_ONLY"] == "true"
@@ -64,6 +73,12 @@ def test_dev_and_prod_values_are_consistent_and_secret_free() -> None:
         } & set(config)
         assert values["secret"]["existingSecret"] == "guichet-ia-secrets"
         assert "REPLACE_ME" not in str(values)
+
+
+def config_value(values: dict[str, Any], key: str) -> str:
+    config = values.get("config")
+    assert isinstance(config, dict)
+    return str(cast(dict[str, Any], config)[key])
 
 
 def test_templates_have_probes_security_scaling_and_hooks() -> None:
@@ -105,6 +120,18 @@ def test_templates_have_probes_security_scaling_and_hooks() -> None:
     hpa = templates["hpa.yaml"]
     assert "autoscaling/v2" in hpa
     assert "averageUtilization" in hpa
+
+    network_policy = templates["networkpolicy.yaml"]
+    assert "kind: NetworkPolicy" in network_policy
+    assert ".Values.networkPolicy.ingressNamespaces" in network_policy
+    assert ".Values.networkPolicy.monitoringNamespaces" in network_policy
+    assert "policyTypes:" in network_policy
+
+    service_monitor = templates["servicemonitor.yaml"]
+    assert "kind: ServiceMonitor" in service_monitor
+    assert "path: /metrics" in service_monitor
+    assert "key: METRICS_TOKEN" in service_monitor
+    assert ".Values.serviceMonitor.enabled" in service_monitor
 
     migrate = templates["migrate-job.yaml"]
     assert "pre-install,pre-upgrade" in migrate

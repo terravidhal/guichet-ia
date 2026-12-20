@@ -166,8 +166,8 @@ classées en lecture, écriture directe autorisée (auto-exclusion, baisse de li
 la fenêtre des 5 minutes, création de réclamation ou d'alerte, etc.) et écriture sensible
 (remboursement exceptionnel, gel, levée de gel, décision KYC, clôture). Une action sensible est
 proposée avec arguments et empreinte SHA-256, puis validée par un humain différent du demandeur et
-de l'agent selon le principe des 4 yeux. Seuils : ≤ 150 € un approbateur habilité ; > 150 € et
-≤ 1 500 € superviseur ou conformité ; > 1 500 € double validation superviseur puis conformité. Une
+de l'agent selon le principe des 4 yeux. Seuils : ≤ 75 000 FCFA un approbateur habilité ; > 75 000 FCFA et
+≤ 750 000 FCFA superviseur ou conformité ; > 750 000 FCFA double validation superviseur puis conformité. Une
 approbation expire après 24 h et toute modification d'arguments l'invalide. Les réponses motivées et
 les décisions défavorables sont également validées par l'humain habilité.
 
@@ -374,11 +374,11 @@ opérateur existant.
 
 **Décision.** Le corpus comprend **17 documents Markdown** en français dans `corpus/` (documents 01
 à 17), avec en-tête YAML (`doc_id`, `title`, `version`, `effective_date`, `owner`, `classification`,
-`tags`). Les règles fictives (retenue de 10 % au-delà de 1 000 € de gain net par ticket, plafonds
+`tags`). Les règles fictives (retenue de 10 % au-delà de 500 000 FCFA de gain net par ticket, plafonds
 N0/N1/N2, délais, 42 agences, 2FA, 4 yeux) sont cohérentes entre documents et seed. Le seed
 `seed/clients.json`, `seed/tickets.json`, `seed/payments.json` couvre 10 clients, 10 demandes
 `T-2026-0041` à `T-2026-0050` et 19 opérations `P-2026-000101` à `P-2026-000119`, avec des
-scénarios alignés sur la démo (gain 1 520 €, KYC N0, auto-exclusion, fraude/IBAN tiers, non-partant,
+scénarios alignés sur la démo (gain 760 000 FCFA, KYC N0, auto-exclusion, fraude/IBAN tiers, non-partant,
 injection de prompt, réclamation de délai, mineur présumé). Aucun IBAN complet, numéro de carte,
 pièce d'identité ou secret n'y figure : seuls les 4 derniers chiffres d'IBAN et une empreinte
 factice sont présents. L'ingestion vérifie le SHA-256 de chaque document et versionne les
@@ -506,7 +506,7 @@ réellement stemmés par PostgreSQL. Un passage n'est retenu que si `vector_scor
 RETRIEVAL_MIN_SCORE` et que (couverture lexicale >= `RETRIEVAL_MIN_LEXICAL_COVERAGE` et
 `vector_score >= RETRIEVAL_SUPPORTED_MIN_VECTOR_SCORE`) ou `vector_score >=
 RETRIEVAL_STRONG_VECTOR_SCORE`. Les sections candidates sont dédupliquées avant de garder
-`RETRIEVAL_TOP_K` passages. Ce double garde-fou évite qu'un mot commun (« Paris » vs « paris
+`RETRIEVAL_TOP_K` passages. Ce double garde-fou évite qu'un mot commun (« météo » vs « paris
 sportifs ») fasse accepter une question hors corpus malgré une similarité moyenne.
 
 La génération (`app/rag/generator.py`) ne voit que les passages retenus. Sans clé, le faux LLM
@@ -515,9 +515,9 @@ accompagne chaque extrait de sa citation exacte `[document_id § section]`. Avec
 `LiveAnswerGenerator` (LangChain `ChatOpenAI`, timeout explicite, `max_retries=0`) reçoit un prompt
 strict et vérifie après coup que chaque citation `[doc § section]` appartient à l'ensemble des
 passages ; une citation inconnue ou une réponse sans citation lève `GroundingViolationError` et
-`/ask` renvoie `503` (fail-closed, aucune invention). Les retries exponentiels, le disjoncteur
-partagé Redis, le fournisseur de secours et les quotas journaliers de l'ADR-006 restent à livrer
-au jalon agents ; ce point est signalé dans `SUIVI.md` et le README. Sans passage pertinent, la
+`/ask` renvoie `503` (fail-closed, aucune invention). Les retries exponentiels, le fournisseur de secours et les quotas
+journaliers de l'ADR-006 ont été livrés à l'étape finitions (ADR-027) ; le disjoncteur partagé
+Redis reste décrit mais non câblé. Sans passage pertinent, la
 réponse est un refus français explicite (`refused=true`, `citations=[]`, `sources=[]`).
 
 Le cache Redis (`app/rag/cache.py`) stocke la réponse sérialisée sous une clé SHA-256 de la
@@ -544,7 +544,7 @@ job `arq` avec `force=True`), sans changer le schéma. Le jeu doré
 embeddings 384 dimensions, job `arq` idempotent, 15 questions retrouvant la bonne section dans le
 top 3, 6 questions hors corpus refusées avant génération, `/ask` authentifié avec citations
 vérifiées et cache Redis, nouvelle version de document archivant l'ancienne sans la servir, rejet
-d'une citation inventée en mode live sans réseau. `make eval` : Hit@3 = 1,00, MRR = 0,86, taux de
+d'une citation inventée en mode live sans réseau. `make eval` : Hit@3 = 1,00, MRR = 0,841, taux de
 refus hors corpus = 1,00.
 
 
@@ -620,10 +620,10 @@ auditable.
   le hash des arguments (toute altération passe l'approbation en `invalidated`), l'expiration,
   le statut et les droits avant d'exécuter l'outil une seule fois.
 - **4 yeux et seuils** : l'approbateur doit différer du demandeur (contrôle par identifiant et
-  e-mail) et avoir un rôle habilité selon l'action/le montant. Les remboursements > 150 € et
-  ≤ 1 500 € exigent `superviseur_support` ou `conformite` ; au-delà de 1 500 € deux validations
+  e-mail) et avoir un rôle habilité selon l'action/le montant. Les remboursements > 75 000 FCFA et
+  ≤ 750 000 FCFA exigent `superviseur_support` ou `conformite` ; au-delà de 750 000 FCFA deux validations
   distinctes sont exigées (`superviseur_support` puis `conformite`). Le geste commercial est
-  plafonné à 100 € par le schéma et refusé pour un client auto-exclu. Les rôles seedés couvrent
+  plafonné à 50 000 FCFA par le schéma et refusé pour un client auto-exclu. Les rôles seedés couvrent
   le parcours de démonstration ; la double validation est testée au niveau service.
 - **Idempotence** : chaque ligne `tool_calls` porte une clé unique ; la clé est dérivée pour un
   appel d'agent de `(run_id, outil, hash des arguments)` et pour l'exécution approuvée de
@@ -645,7 +645,7 @@ par e-mail sans vérification serveur des rôles et du hash.
 
 **Conséquences.** Le cycle complet est testé de bout en bout via HTTP en mode demo : proposition,
 absence d'effet avant validation, approbation/rejet par un superviseur distinct, reprise,
-exécution unique, rejeu idempotent. La double validation au-delà de 1 500 € et la révocation de
+exécution unique, rejeu idempotent. La double validation au-delà de 750 000 FCFA et la révocation de
 droits entre proposition et exécution sont couvertes par les contrôles serveur ; un compte
 `conformite` dédié pourra être ajouté au seed pour la démonstration complète.
 
@@ -1158,3 +1158,59 @@ upgrade/downgrade/upgrade jusqu'à `0008_audit_chain_4096`), évaluation demo, e
 Locust : 50 utilisateurs 45 s (1 030 requêtes, 0 échec, 23,1 req/s, p95 3,4 s) et 200
 utilisateurs 45 s (1 206 requêtes, 0 échec, 27,9 req/s, p95 13 s, RSS total max 2,86 Go) ;
 détails dans `docs/ECHELLE.md` et `loadtests/results/`.
+
+
+## ADR-027 — Finitions : FCFA, rendu sûr du chat, rétention planifiée, métriques protégées et démo publique
+
+**Contexte.** La vitrine publique doit être crédible et irréprochable : règles fictives cohérentes
+en Afrique centrale, montants en FCFA, réponses sans Markdown brut, résilience réelle face aux
+modèles à raisonnement gratuits d'OpenRouter, exploitation de la rétention d'audit demandée par
+le document 14, protection des métriques et démonstration immédiate par les recruteurs.
+
+**Décision.**
+- **Monnaie et géographie** : tous les montants sont en FCFA (`25 000 FCFA`, colonne
+  `payments.currency = XAF`), les agences et zones sont fictives (aucune ville ni pays réel), les
+  horaires sont en heure locale (UTC+1 fixe sans nom de ville) ; migration `0009` pour la devise,
+  les virements bancaires et les ancres d'audit.
+- **Rendu des réponses** : `app/guardrails/formatting.py:clean_chat_answer()` supprime le gras
+  Markdown et convertit les tableaux en listes lisibles côté serveur ; `app/web/static/app.js`
+  construit paragraphes, listes, tableaux et citations avec `document.createElement` et
+  `textContent` uniquement (jamais `innerHTML`), donc aucun XSS.
+- **Client LLM réel** : `app/core/llm_client.py` appelle une API compatible OpenAI (OpenRouter par
+  défaut), impose `max_tokens >= 800`, retire le raisonnement, réessaie 429/5xx/timeouts avec
+  backoff exponentiel et jitter, bascule vers le fournisseur de secours (qui hérite de la base et
+  de la clé du principal si elles sont vides) et applique des quotas journaliers globaux et par
+  utilisateur dans Redis (`LLM_DAILY_QUOTA`, `LLM_USER_DAILY_QUOTA`). `LiveBrain` tente le mode
+  JSON natif puis les outils natifs, et retombe sur une sortie JSON texte validée Pydantic avec
+  une nouvelle tentative si elle est invalide. Le disjoncteur Redis reste un complément non câblé.
+- **Rétention de l'audit** : `app/audit/retention.py` expose `ensure_future_audit_partitions()` et
+  `purge_expired_audit_partitions()` ; le worker `arq` planifie `audit_retention_job` chaque jour
+  à 02 h. Avant de supprimer une partition échue, le job enregistre les ancres par chaîne dans
+  `audit_chain_anchors`, écrit `audit.retention_purged` avec les partitions et volumes purgés,
+  puis dépose les tables. `verify_audit_chain()` tient compte des ancres.
+- **Métriques** : `/metrics` exige `METRICS_TOKEN` (en-tête `Authorization: Bearer` ou
+  `X-Metrics-Token`) s'il est configuré, sinon n'accepte qu'un appel direct depuis
+  `METRICS_ALLOWED_NETWORKS` sans en-tête de proxy ; l'Ingress refuse `/metrics` ; NetworkPolicy
+  et ServiceMonitor sont fournis dans `deploy/k8s/` et le chart Helm.
+- **Démo publique** : `/ui/login` affiche les trois comptes et mots de passe de démonstration si
+  `PUBLIC_DEMO=true` ; un bouton de remise à zéro réservé au scope `admin` vide l'activité, recharge
+  le seed, réinitialise les séquences et les têtes d'audit et écrit `demo.reset`. `/a-propos` est
+  public (six lignes, schéma, lien vers le dépôt).
+
+**Alternatives écartées.** Convertir les montants uniquement à l'affichage (règles du corpus
+incohérentes) ; laisser le navigateur interpréter du Markdown libre avec `innerHTML` (XSS) ;
+utiliser `langchain-openai` seul sans repli JSON (échec des modèles à raisonnement sans mode JSON
+ou outils natifs) ; supprimer les anciennes partitions sans trace ni ancres (chaîne d'audit
+invérifiable) ; exposer `/metrics` sur l'Ingress public.
+
+**Conséquences.** Les tests de la monnaie, de la purge, du client LLM et de l'interface sont
+étendus ; les migrations vont jusqu'à `0009`. Le disjoncteur Redis et l'archivage froid externe
+restent des évolutions possibles. En production réelle, passer `PUBLIC_DEMO=false` et remplacer les
+comptes de démonstration.
+
+**Vérification.** `tests/test_llm_resilience.py` (faux transport et faux clients : raisonnement,
+800 jetons, 429/5xx, secours, quotas, repli JSON, XSS/Markdown), `tests/test_audit_retention.py`
+(partitions futures, dry-run, purge tracée, ancres, cron), `tests/test_formatting.py`,
+`tests/test_web_ui.py` (comptes publics, à-propos, remise à zéro admin), `tests/test_health_auth.py`
+(jeton ou réseau interne), `tests/test_devops.py` et `tests/test_helm.py` (NetworkPolicy,
+ServiceMonitor, Ingress bloquant `/metrics`).

@@ -143,7 +143,7 @@ class GetPaymentStatusArgs(_StrictModel):
 
 class ProposeRefundArgs(_StrictModel):
     client_id: str = Field(pattern=r"^C-\d{6}$")
-    amount_cents: int = Field(ge=1, le=1_000_000)
+    amount_cents: int = Field(ge=1, le=500_000_000)
     reason: str = Field(min_length=3, max_length=500)
     payment_id: str | None = Field(default=None, pattern=r"^P-\d{4}-\d{6}$")
     ticket_id: str | None = Field(default=None, pattern=r"^T-\d{4}-\d{4}$")
@@ -151,7 +151,7 @@ class ProposeRefundArgs(_StrictModel):
 
 class ProposeGoodwillCreditArgs(_StrictModel):
     client_id: str = Field(pattern=r"^C-\d{6}$")
-    amount_cents: int = Field(ge=1, le=10_000)
+    amount_cents: int = Field(ge=1, le=5_000_000)
     reason: str = Field(min_length=3, max_length=500)
     ticket_id: str | None = Field(default=None, pattern=r"^T-\d{4}-\d{4}$")
 
@@ -472,11 +472,11 @@ async def _execute_refund(
         bet_reference=None,
         type="refund",
         status="completed",
-        method="sepa_transfer",
+        method="bank_transfer",
         amount_cents=args.amount_cents,
         gross_cents=args.amount_cents,
         withholding_cents=0,
-        currency="EUR",
+        currency="XAF",
         iban_last4=client.iban_last4,
         reference=f"Remboursement exceptionnel — {args.reason}"[:300],
         created_at=now,
@@ -521,11 +521,11 @@ async def _execute_goodwill(
         bet_reference=None,
         type="refund",
         status="completed",
-        method="sepa_transfer",
+        method="bank_transfer",
         amount_cents=args.amount_cents,
         gross_cents=args.amount_cents,
         withholding_cents=0,
-        currency="EUR",
+        currency="XAF",
         iban_last4=client.iban_last4,
         reference=f"Geste commercial — {args.reason}"[:300],
         created_at=now,
@@ -679,7 +679,7 @@ def build_default_tools() -> dict[str, ToolDefinition]:
         "propose_goodwill_credit": ToolDefinition(
             name="propose_goodwill_credit",
             description=(
-                "Proposer un geste commercial plafonné à 100 €. Action sensible : "
+                "Proposer un geste commercial plafonné à 50 000 FCFA. Action sensible : "
                 "validation humaine obligatoire avant exécution."
             ),
             args_model=ProposeGoodwillCreditArgs,

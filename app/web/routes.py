@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import logging
 import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -51,6 +52,7 @@ from app.db.models import (
 from app.db.session import get_session
 from app.rag.chunking import load_corpus_file
 from app.web.dashboard import load_dashboard_metrics
+from app.web.demo import demo_accounts, reset_demo_data
 from app.web.deps import (
     CSRF_HEADER,
     app_settings,
@@ -77,6 +79,8 @@ from app.web.labels import (
     status_tone,
 )
 from app.web.trace import load_trace_view
+
+logger = logging.getLogger(__name__)
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -106,11 +110,21 @@ templates.env.filters.update(
 
 router = APIRouter(prefix="/ui", include_in_schema=False)
 root_router = APIRouter(include_in_schema=False)
+public_router = APIRouter(include_in_schema=False)
 
 APPROVAL_NOTICES: dict[str, str] = {
     "approved": "Approbation enregistrée : l'action a été exécutée une seule fois.",
     "rejected": "Proposition refusée : aucune action n'a été exécutée.",
     "already": "Cette demande avait déjà été traitée : aucune seconde exécution.",
+}
+DASHBOARD_NOTICES: dict[str, str] = {
+    "demo_reset": (
+        "La démo a été remise à zéro : comptes, clients, tickets et paiements "
+        "sont revenus à l'état initial et une trace d'audit a été enregistrée."
+    ),
+    "rate_limited": "Trop de requêtes, veuillez patienter avant de réessayer.",
+    "unavailable": "Le service est temporairement indisponible.",
+    "error": "La remise à zéro a échoué ; aucune donnée n'a été modifiée.",
 }
 APPROVAL_ERRORS: dict[str, str] = {
     "not_found": "Demande d'approbation introuvable.",
@@ -212,6 +226,7 @@ async def login_page(
             "next": safe_next_url(next),
             "error": None,
             "email": "",
+            "demo_accounts": demo_accounts(settings) if settings.public_demo else [],
         }
     )
     return _render(
@@ -243,6 +258,7 @@ async def login_submit(
                 "next": safe_next_url(next),
                 "error": message,
                 "email": email_value,
+                "demo_accounts": demo_accounts(settings) if settings.public_demo else [],
             }
         )
         return _render(
@@ -339,6 +355,7 @@ async def logout(
 async def dashboard_page(
     request: Request,
     days: Annotated[int, Query(ge=1, le=3650)] = 30,
+    notice: str | None = Query(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     settings = app_settings(request)
@@ -353,6 +370,7 @@ async def dashboard_page(
             "metrics": metrics,
             "days": days,
             "day_options": (7, 30, 90, 365),
+            "notice_text": DASHBOARD_NOTICES.get(notice or ""),
         }
     )
     return _render(
@@ -494,6 +512,72 @@ async def approvals_page(
     return _render(
         request,
         "approvals.html",
+        context,
+        csrf_token=csrf_token,
+        new_csrf=new_csrf,
+        settings=settings,
+    )
+
+
+@router.post("/admin/reset-demo")
+async def reset_demo(
+    request: Request,
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    settings = app_settings(request)
+    employee = await read_web_employee(request, session, settings)
+    if employee is None:
+        return _login_redirect(request)
+    if not verify_csrf(request, csrf_token):
+        return _error_page(
+            request,
+            settings,
+            employee,
+            title="Requête refusée",
+            message="Jeton CSRF invalide ou expiré. Rechargez la page.",
+            status_code=403,
+        )
+    if Scope.ADMIN not in employee.scopes:
+        return _error_page(
+            request,
+            settings,
+            employee,
+            title="Accès refusé",
+            message="La remise à zéro de la démo est réservée à l'administrateur.",
+            status_code=403,
+        )
+    actor_id = str(employee.id)
+    # Release the request session's read transaction before TRUNCATE.
+    await session.rollback()
+    limiter = cast(RateLimiter, request.app.state.rate_limiter)
+    try:
+        await limiter.check(actor_id, scope="api")
+    except RateLimitExceededError:
+        return RedirectResponse("/ui/?notice=rate_limited", status_code=303)
+    except RateLimitBackendError:
+        return RedirectResponse("/ui/?notice=unavailable", status_code=303)
+    try:
+        await reset_demo_data(
+            settings,
+            request.app.state.session_factory,
+            request.app.state.redis,
+            actor_id=actor_id,
+        )
+    except Exception:
+        logger.exception("demo_reset_failed")
+        return RedirectResponse("/ui/?notice=error", status_code=303)
+    return RedirectResponse("/ui/?notice=demo_reset", status_code=303)
+
+
+@public_router.get("/a-propos", response_class=HTMLResponse)
+async def about_page(request: Request) -> Response:
+    settings = cast(Settings, request.app.state.settings)
+    csrf_token, new_csrf = csrf_token_for_request(request)
+    context = _base_context(request, settings, None, csrf_token)
+    return _render(
+        request,
+        "about.html",
         context,
         csrf_token=csrf_token,
         new_csrf=new_csrf,

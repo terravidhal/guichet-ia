@@ -17,7 +17,8 @@ PAYMENT_ID_RE = re.compile(r"\bP-\d{4}-\d{6}\b")
 BET_REF_RE = re.compile(r"\bB-\d{4}-\d{6}\b")
 AMOUNT_RE = re.compile(
     r"(?<!\d)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d{1,2}))?"
-    r"\s*(?:€|eur(?:os?)?)(?!\w)"
+    r"\s*(?:FCFA|XAF)(?!\w)",
+    re.IGNORECASE,
 )
 DURATION_RE = re.compile(r"(\d+)\s*(heures?|h|jours?|j|mois)\b")
 

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
+import secrets
 from typing import Any, cast
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -107,8 +109,71 @@ async def readiness(request: Request) -> JSONResponse:
     )
 
 
+def _network_allowed(client_host: str, allowed_networks: str) -> bool:
+    try:
+        address = ipaddress.ip_address(client_host)
+    except ValueError:
+        return False
+    for raw in allowed_networks.split(","):
+        candidate = raw.strip()
+        if not candidate:
+            continue
+        try:
+            network = ipaddress.ip_network(candidate, strict=False)
+        except ValueError:
+            continue
+        if address in network:
+            return True
+    return False
+
+
+def authorize_metrics(
+    settings: Settings,
+    *,
+    client_host: str | None,
+    headers: dict[str, str],
+) -> None:
+    """Allow /metrics with a valid token, or only from internal direct callers."""
+    token = settings.metrics_token.get_secret_value().strip()
+    lowered = {key.lower(): value for key, value in headers.items()}
+    if token:
+        provided = ""
+        authorization = lowered.get("authorization", "")
+        if authorization.lower().startswith("bearer "):
+            provided = authorization[7:].strip()
+        if not provided:
+            provided = lowered.get("x-metrics-token", "").strip()
+        if not provided or not secrets.compare_digest(provided, token):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Jeton de métriques requis ou invalide.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return
+    if any(
+        lowered.get(header)
+        for header in ("x-forwarded-for", "x-real-ip", "forwarded")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Métriques accessibles uniquement en réseau interne.",
+        )
+    host = client_host or ""
+    if not host or not _network_allowed(host, settings.metrics_allowed_networks):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Métriques accessibles uniquement en réseau interne.",
+        )
+
+
 async def metrics_endpoint(request: Request) -> Response:
     settings = cast(Settings, request.app.state.settings)
     if not settings.metrics_enabled:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    client_host = request.client.host if request.client is not None else None
+    authorize_metrics(
+        settings,
+        client_host=client_host,
+        headers=dict(request.headers),
+    )
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

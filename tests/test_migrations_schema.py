@@ -30,6 +30,7 @@ EXPECTED_TABLES = {
     "approval_requests",
     "audit_events",
     "audit_chain_heads",
+    "audit_chain_anchors",
     "agent_runs",
     "tool_calls",
     "checkpoints",
@@ -96,7 +97,7 @@ async def test_expected_tables_and_indexes_exist(db_session: AsyncSession) -> No
     assert relkind_value == "p"
 
     revision = await db_session.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "0008_audit_chain_4096"
+    assert revision == "0009_fcfa_and_audit_anchors"
 
     raw_run_columns: list[object] = list(
         (
@@ -167,10 +168,10 @@ def test_migration_upgrade_downgrade_upgrade_roundtrip(
             finally:
                 await connection.close()
 
-        assert asyncio.run(_checks(after_downgrade=False)) == "0008_audit_chain_4096"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0009_fcfa_and_audit_anchors"
         _run_alembic(test_url, "downgrade", "base")
         assert asyncio.run(_checks(after_downgrade=True)) is None
         _run_alembic(test_url, "upgrade", "head")
-        assert asyncio.run(_checks(after_downgrade=False)) == "0008_audit_chain_4096"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0009_fcfa_and_audit_anchors"
     finally:
         asyncio.run(_admin(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)'))

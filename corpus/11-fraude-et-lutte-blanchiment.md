@@ -52,7 +52,7 @@ Une alerte est déclenchée notamment en présence de l'un ou plusieurs des él�
 - **Sécurité** : suspicion de compte compromis, connexion inhabituelle, tentative d'accès aux
   documents d'identité d'un autre client, ingénierie sociale auprès d'un conseiller.
 
-Un dépôt en espèces supérieur à **500 €** en agence est déjà plafonné et contrôlé avec pièce
+Un dépôt en espèces supérieur à **250 000 FCFA** en agence est déjà plafonné et contrôlé avec pièce
 d'identité (document 08). Les opérations en espèces au-delà de ce plafond sont refusées.
 
 ## 3. Mesures conservatoires
@@ -89,9 +89,9 @@ une réclamation (document 04) ; le gel et la suspension restent en vigueur pend
 
 Un examen renforcé (niveau 2, document 05) est déclenché :
 
-- au-delà de 2 500 € de dépôts sur un mois calendaire ;
-- pour toute demande de retrait supérieure à 5 000 € sur 30 jours glissants ;
-- pour toute demande de mise quotidienne supérieure à 15 000 € ;
+- au-delà de 1 250 000 FCFA de dépôts sur un mois calendaire ;
+- pour toute demande de retrait supérieure à 2 500 000 FCFA sur 30 jours glissants ;
+- pour toute demande de mise quotidienne supérieure à 7 500 000 FCFA ;
 - sur décision de la CCLF (client à risque, pays ou structure complexe, personne politiquement
   exposée, incohérence entre revenus et flux).
 
@@ -120,8 +120,8 @@ peut conduire à une suspension.
   lorsque les seuils sont franchis ; mise à jour des informations à la demande de la CCLF.
 - **Surveillance des flux** : contrôle des dépôts fractionnés, des retraits sans activité de jeu,
   des montants inhabituels par rapport au profil et des changements d'IBAN répétés.
-- **Espèces** : dépôt plafonné à 500 €/jour/client en agence, avec pièce d'identité ; paiement de
-  gains plafonné à 999 € nets en espèces ; aucun encaissement pour compte tiers.
+- **Espèces** : dépôt plafonné à 250 000 FCFA/jour/client en agence, avec pièce d'identité ; paiement de
+  gains plafonné à 500 000 FCFA nets en espèces ; aucun encaissement pour compte tiers.
 - **Conservation** : les pièces d'identité, justificatifs et dossiers de conformité sont conservés
   **5 ans après la clôture de la relation** (document 14).
 - **Formation et séparation des tâches** : les analystes conformité ne peuvent pas valider une
@@ -143,7 +143,7 @@ peut conduire à une suspension.
 
 ## 9. Exemple de traitement
 
-Un client niveau 1 demande par courriel le versement de son solde de 2 900 € sur l'IBAN de son
+Un client niveau 1 demande par courriel le versement de son solde de 1 450 000 FCFA sur l'IBAN de son
 frère. Le conseiller refuse la demande (l'IBAN doit être au nom du titulaire) et crée une alerte.
 Si le compte avait déjà fait l'objet de dépôts importants suivis d'une demande de retrait sans jeu,
 la CCLF peut poser un gel préventif de 24 heures, prolongé à 72 heures après examen, puis décider

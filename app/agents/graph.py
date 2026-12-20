@@ -85,7 +85,8 @@ class AgentDeps:
 
 
 def _fmt_cents(cents: int) -> str:
-    return f"{cents // 100},{cents % 100:02d} €"
+    whole = cents // 100
+    return f"{whole:,}".replace(",", " ") + " FCFA"
 
 
 def _actor(state: AgentState) -> AgentActor:
@@ -323,7 +324,9 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         started = time.perf_counter()
         try:
             decision = await deps.brain.route(
-                str(state.get("message", "")), state.get("history", [])
+                str(state.get("message", "")),
+                state.get("history", []),
+                actor_id=str(state.get("employee_id", "")) or None,
             )
         except AgentLLMError as exc:
             return {
@@ -476,6 +479,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         cast(AgentState, local),
                         allowed_tools,
                         tool_schemas,
+                        actor_id=str(local.get("employee_id", "")) or None,
                     )
                 except AgentLLMError as exc:
                     return _halt("escalated", FAIL_CLOSED_ANSWER, type(exc).__name__)

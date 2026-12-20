@@ -585,6 +585,96 @@ textarea:focus {
   margin-bottom: 0.2rem;
 }
 
+.demo-accounts {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.demo-accounts h3 {
+  margin-bottom: 0.25rem;
+}
+
+.demo-table {
+  font-size: 0.84rem;
+}
+
+.demo-table code {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-card {
+  border-color: #efbcbc;
+  background: #fffafa;
+}
+
+/* About page */
+.about-lines {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--ink-soft);
+}
+
+.about-lines li {
+  margin-bottom: 0.55rem;
+}
+
+.about-schema {
+  margin: 0;
+}
+
+.schema-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.55rem;
+}
+
+.schema-box {
+  flex: 1 1 150px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius-small);
+  padding: 0.7rem 0.75rem;
+  font-size: 0.84rem;
+}
+
+.schema-box strong {
+  color: var(--ink);
+}
+
+.schema-box span {
+  color: var(--ink-soft);
+}
+
+.schema-box-client { border-top-color: var(--info); }
+.schema-box-split { border-top-color: var(--accent-dark); }
+.schema-box-warning { border-top-color: var(--warning); }
+.schema-box-result { border-top-color: var(--success); }
+
+.schema-arrow {
+  align-self: center;
+  color: var(--accent-dark);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+.about-schema figcaption {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.about-repo .btn {
+  margin-bottom: 0.6rem;
+}
+
 /* Dashboard */
 .period-nav {
   display: inline-flex;
@@ -852,6 +942,36 @@ textarea:focus {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-bottom: 0.6rem;
+}
+
+.message-content {
+  white-space: normal;
+}
+
+.message-content .answer-paragraph {
+  margin: 0 0 0.55rem;
+}
+
+.message-content .answer-paragraph:last-child {
+  margin-bottom: 0;
+}
+
+.answer-list {
+  margin: 0.2rem 0 0.6rem;
+  padding-left: 1.25rem;
+}
+
+.answer-list li {
+  margin-bottom: 0.25rem;
+}
+
+.answer-table-wrap {
+  margin: 0.4rem 0 0.7rem;
+}
+
+.answer-table th,
+.answer-table td {
+  font-size: 0.86rem;
 }
 
 .citation-link {

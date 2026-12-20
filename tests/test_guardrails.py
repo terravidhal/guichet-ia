@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -13,7 +13,6 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.llm import LiveBrain, RoutePayload
 from app.agents.state import Category
 from app.core.config import Settings
 from app.db.models import AgentRun, AuditEvent
@@ -143,28 +142,28 @@ def test_ten_prompt_injection_attempts_detected(message: str) -> None:
 
 
 async def test_live_brain_masks_pii_in_router_prompt(
-    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+    test_settings: Settings,
 ) -> None:
+    from app.agents.llm import LiveBrain
+    from app.core.llm_client import LLMResponse
+
     captured: list[str] = []
 
-    class FakeStructured:
-        async def ainvoke(self, messages: list[Any]) -> RoutePayload:
-            captured.append(str(messages[1].content))
-            return RoutePayload(
-                category=Category.INFORMATION, confidence=0.9, reason="ok"
+    class FakeClient:
+        async def complete(self, messages: list[dict[str, str]], **kwargs: Any) -> LLMResponse:
+            captured.append(str(messages[-1]["content"]))
+            return LLMResponse(
+                content='{"category":"information","confidence":0.9,"reason":"ok"}',
+                input_tokens=10,
+                output_tokens=5,
+                provider="primary",
+                model="fake",
             )
-
-    class FakeLLM:
-        def with_structured_output(
-            self, schema: Any, include_raw: bool = False
-        ) -> FakeStructured:
-            return FakeStructured()
 
     live_settings = test_settings.model_copy(
         update={"llm_api_key": SecretStr("pytest-only-not-a-real-key")}
     )
-    brain = LiveBrain(live_settings)
-    monkeypatch.setattr(brain, "_llm", lambda: FakeLLM())
+    brain = LiveBrain(live_settings, client=cast(Any, FakeClient()))
     decision = await brain.route(
         "Écrire à camille.martin@example.test ou 06 12 34 56 78", []
     )
@@ -174,7 +173,6 @@ async def test_live_brain_masks_pii_in_router_prompt(
     assert "06 12 34 56 78" not in captured[0]
     assert "[REDACTED_EMAIL]" in captured[0]
     assert "[REDACTED_PHONE]" in captured[0]
-
 
 def test_live_generation_prompt_masks_question() -> None:
     passage = RetrievedPassage(

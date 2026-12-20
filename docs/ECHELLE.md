@@ -205,10 +205,11 @@ se gagne par **réplicas horizontaux**, pas par un plus gros processus.
 - **PgBouncer** en transaction pooling devant le primary (et chaque réplica), avec
   `default_pool_size` dimensionné par pod ; les sessions applicatives sont déjà courtes et
   sans état préparé persistant.
-- **Partitionnement et rétention** : `audit_events` partitionnée par mois ; job de maintenance
-  (`pg_partman` ou CronJob) qui crée 3 mois d'avance, détache et archive les partitions de plus
-  de 5 ans (`AUDIT_RETENTION_DAYS=1826`) vers un stockage objet (Parquet/JSONL chiffré,
-  lifecycle 5–10 ans), puis les supprime. Les index sont créés par partition en
+- **Partitionnement et rétention** : `audit_events` partitionnée par mois ; le job `arq` cron
+  `audit_retention_job` (`app/audit/retention.py`, 02 h) crée les partitions futures, purge les
+  partitions plus vieilles que `AUDIT_RETENTION_DAYS=1826` avec trace `audit.retention_purged` et
+  ancres par chaîne. Pour un archivage froid long (Parquet/JSONL chiffré, lifecycle 5–10 ans),
+  brancher un export avant la suppression (non implémenté). Les index sont créés par partition en
   `CONCURRENTLY` avant attachement pour les tables volumineuses. Prévoir ~1 Ko par événement
   audité (7 événements par `/chat` en moyenne, ~7 Go par million de `/chat` avant index) :
   anticiper le stockage et l'archivage dès 50–100 M de requêtes/mois.
@@ -233,7 +234,8 @@ se gagne par **réplicas horizontaux**, pas par un plus gros processus.
   Ingress/HPA/PDB désactivés, seed de démonstration) et `values-prod.yaml` (3 réplicas API
   minimum, HPA 3–20, PDB, anti-affinité requise, Ingress TLS, seed désactivé, secret
   existant). Les secrets ne sont jamais dans le chart : `secret.existingSecret` référence un
-  Secret créé par External Secrets / Sealed Secrets.
+  Secret créé par External Secrets / Sealed Secrets. NetworkPolicy et ServiceMonitor sont fournis
+  (ServiceMonitor activé en prod) ; l'Ingress refuse `/metrics`.
 - **Observabilité** : métriques Prometheus (`/metrics`) : latence HTTP par route, RAG cache
   hit/miss, appels LLM, outils, approbations, erreurs ; ajouter la longueur de file `arq`
   (exposeur Redis) et les connexions PgBouncer. Traces OpenTelemetry OTLP vers un collecteur
@@ -243,11 +245,12 @@ se gagne par **réplicas horizontaux**, pas par un plus gros processus.
 
 ### 5.3 LLM à grande échelle
 
-- **Fournisseur managé** par défaut (API compatible OpenAI) : délai max, retries exponentiels
-  avec jitter, **disjoncteur partagé Redis** (seuils configurables `LLM_CIRCUIT_*`),
-  **fournisseur de secours** (`LLM_FALLBACK_*`), quotas journaliers par employé et par agence
-  dans Redis (`LLM_REQUESTS_PER_DAY_*`). Les champs de configuration existent déjà ; le
-  câblage complet de ces politiques dans le cerveau live reste à finaliser (voir SUIVI.md).
+- **Fournisseur managé** par défaut (API compatible OpenAI/OpenRouter) : délai max, retries
+  exponentiels avec jitter sur 429/5xx/timeouts, **fournisseur de secours** (`LLM_FALLBACK_*`,
+  qui hérite de la base et de la clé du principal si vides), quotas journaliers globaux et par
+  utilisateur dans Redis (`LLM_DAILY_QUOTA`, `LLM_USER_DAILY_QUOTA`), au moins 800 jetons pour
+  les modèles à raisonnement et repli JSON texte validé Pydantic. Le **disjoncteur partagé Redis**
+  (`LLM_CIRCUIT_*`) reste un complément non câblé.
 - **Auto-hébergement** : `vLLM` (ou TGI) derrière un routeur compatible OpenAI, sur GPU
   (L4/A10G 24 Go pour un 7–8B quantisé, H100/A100 pour plus de débit), réplicas derrière un
   Service et un autoscaling sur profondeur de file GPU/requêtes. Avantages : coût marginal
@@ -303,6 +306,6 @@ se gagne par **réplicas horizontaux**, pas par un plus gros processus.
 - Docker et Kubernetes ne sont pas exécutables dans cet environnement ; le chart Helm est
   validé statiquement (valeurs, équilibre des templates, contrats de sondes/sécurité/hooks)
   mais n'a pas été rendu par le binaire `helm` ni installé sur un cluster.
-- La résilience LLM complète (retries backoff/jitter, disjoncteur Redis, fallback, quotas
-  journaliers) et l'archivage planifié du journal d'audit restent à câbler côté code/worker ;
-  les champs de configuration et le schéma sont prêts (voir `SUIVI.md`).
+- Le client LLM résilient (retries, secours, quotas) et le job de rétention de l'audit sont
+  livrés et testés avec de faux clients ; le disjoncteur Redis et l'archivage froid externe
+  restent à câbler (voir `SUIVI.md`).

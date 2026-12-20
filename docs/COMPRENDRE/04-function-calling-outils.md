@@ -38,7 +38,7 @@ Résultat typé (ToolExecutionResult)
 
 Déclarations des outils (`app/agents/tools.py`) :
 - `_StrictModel` : `ConfigDict(extra="forbid", frozen=True)`.
-- Schémas : `SearchClientArgs`, `GetTicketArgs`, `CreateTicketArgs`, `UpdateTicketArgs`, `GetPaymentStatusArgs`, `ProposeRefundArgs` (`amount_cents` 1 à 1 000 000), `ProposeGoodwillCreditArgs` (plafond 10 000 centimes = 100 €), `ProposeAccountUnblockArgs`, `ActivateAutoExclusionArgs` (durées `24h`/`7d`/`30d`/`12m`/`definitive`).
+- Schémas : `SearchClientArgs`, `GetTicketArgs`, `CreateTicketArgs`, `UpdateTicketArgs`, `GetPaymentStatusArgs`, `ProposeRefundArgs` (`amount_cents` 1 à 1 000 000), `ProposeGoodwillCreditArgs` (plafond 10 000 centimes = 50 000 FCFA), `ProposeAccountUnblockArgs`, `ActivateAutoExclusionArgs` (durées `24h`/`7d`/`30d`/`12m`/`definitive`).
 - `ToolDefinition` : nom, description, `args_model`, `mode`, `required_scopes`, `handler`, `precheck`, méthode `openai_schema()`.
 - `build_default_tools()` déclare les **9 outils** :
   - lecture : `search_client`, `get_ticket`, `get_payment_status` ;
@@ -94,7 +94,7 @@ Côté graphe et schémas :
       )
       print("plafond non respecté")
   except ValidationError:
-      print("plafond 100 € respecté")
+      print("plafond 50 000 FCFA respecté")
   PY
   ```
 - **Observer** : le champ supplémentaire `sql` est refusé (`extra_forbidden`), le format `c-101` est refusé (`string_pattern_mismatch`), et 20 000 centimes dépassent le plafond (`less_than_equal`).

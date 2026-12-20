@@ -49,7 +49,7 @@ Documents compagnons :
 | 15 Montée en charge | ● | ● | ● | – | ● | ○ |
 
 Légende : ● notion centrale du chapitre · ○ appliquée en passant ou comparée · – sans objet.
-Rappels : **Pinecone n'est pas utilisé** (remplacé par PostgreSQL + pgvector) ; **MCP n'est pas implémenté** (les outils sont un registre interne typé) ; **aucun appel LLM réel** n'a été fait faute de clé (mode démo déterministe) ; **la résilience LLM avancée** (backoff/jitter, disjoncteur Redis, secours, quotas) et **l'archivage planifié de l'audit** sont documentés et configurables mais pas encore câblés.
+Rappels : **Pinecone n'est pas utilisé** (remplacé par PostgreSQL + pgvector) ; **MCP n'est pas implémenté** (les outils sont un registre interne typé) ; **aucun appel LLM réel** n'a été fait faute de clé (mode démo déterministe) ; le client LLM réel (retries 429/5xx, secours, quotas, raisonnement retiré, repli JSON texte) et le job de rétention de l'audit (partitions futures + purge tracée) sont **livrés et testés avec de faux clients** ; le disjoncteur partagé Redis et l'archivage froid externe restent à câbler.
 
 ## Comment travailler ce cours
 

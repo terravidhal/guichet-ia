@@ -24,28 +24,28 @@ PariDemo n'accorde ni crédit de jeu, ni découvert, ni bonus de bienvenue, ni �
 
 | Limite | Niveau 0 — Découverte | Niveau 1 — Confirmé | Niveau 2 — Renforcé |
 |---|---|---|---|
-| Mise maximale par pari hippique | 100 € | 2 000 € | 5 000 € |
-| Mise maximale par pari sportif | 300 € | 5 000 € | 10 000 € |
-| Mises cumulées par jour (tous paris) | 1 000 € | 15 000 € | 25 000 € |
-| Mises cumulées par semaine (semaine civile) | 5 000 € | 50 000 € | 100 000 € |
-| Mises cumulées par mois (mois calendaire) | 10 000 € | 150 000 € | 300 000 € |
-| Dépôts cumulés (tous canaux) | 200 € au total tant que le niveau 1 n'est pas validé | Pas de plafond spécifique hors plafonds de paiement | Pas de plafond spécifique hors plafonds de paiement |
-| Retraits | Impossible | 2 000 €/jour ; 5 000 €/30 jours glissants | 15 000 €/jour ; 50 000 €/mois calendaire |
-| Paiement en espèces en agence | 999 € nets/ticket | 999 € nets/ticket | 999 € nets/ticket |
+| Mise maximale par pari hippique | 50 000 FCFA | 1 000 000 FCFA | 2 500 000 FCFA |
+| Mise maximale par pari sportif | 150 000 FCFA | 2 500 000 FCFA | 5 000 000 FCFA |
+| Mises cumulées par jour (tous paris) | 500 000 FCFA | 7 500 000 FCFA | 12 500 000 FCFA |
+| Mises cumulées par semaine (semaine civile) | 2 500 000 FCFA | 25 000 000 FCFA | 50 000 000 FCFA |
+| Mises cumulées par mois (mois calendaire) | 5 000 000 FCFA | 75 000 000 FCFA | 150 000 000 FCFA |
+| Dépôts cumulés (tous canaux) | 100 000 FCFA au total tant que le niveau 1 n'est pas validé | Pas de plafond spécifique hors plafonds de paiement | Pas de plafond spécifique hors plafonds de paiement |
+| Retraits | Impossible | 1 000 000 FCFA/jour ; 2 500 000 FCFA/30 jours glissants | 7 500 000 FCFA/jour ; 25 000 000 FCFA/mois calendaire |
+| Paiement en espèces en agence | 500 000 FCFA nets/ticket | 500 000 FCFA nets/ticket | 500 000 FCFA nets/ticket |
 
 Précisions :
 
 - Les mises cumulées s'apprécient **par client** (et non par ticket). Les paris annulés dans les
   5 minutes ou remboursés (non-partant, événement annulé, erreur manifeste) sont exclus du cumul.
-- Un client de niveau 1 qui souhaite dépasser 15 000 € de mises sur une journée doit obtenir le
-  niveau 2 et une autorisation de la conformité, plafonnée à 25 000 € par jour.
-- La mise minimale est de **2 €** pour tous les paris.
-- En agence, le paiement en espèces d'un gain est limité à **999 € nets par ticket, par client et
-  par jour** ; au-delà, le paiement se fait par virement SEPA ou par chèque, dans les conditions du
+- Un client de niveau 1 qui souhaite dépasser 7 500 000 FCFA de mises sur une journée doit obtenir le
+  niveau 2 et une autorisation de la conformité, plafonnée à 12 500 000 FCFA par jour.
+- La mise minimale est de **1 000 FCFA** pour tous les paris.
+- En agence, le paiement en espèces d'un gain est limité à **500 000 FCFA nets par ticket, par client et
+  par jour** ; au-delà, le paiement se fait par virement bancaire ou par chèque, dans les conditions du
   document 03.
-- Le dépôt en espèces en agence est limité à **500 € par client et par jour**, sur présentation
+- Le dépôt en espèces en agence est limité à **250 000 FCFA par client et par jour**, sur présentation
   d'une pièce d'identité (document 08).
-- Un dépôt en ligne par carte est limité à **1 000 € par transaction** (document 03).
+- Un dépôt en ligne par carte est limité à **500 000 FCFA par transaction** (document 03).
 
 ## 3. Modification des limites
 
@@ -91,17 +91,17 @@ peut pas l'appliquer avant ce délai. Le client en est informé par écrit.
 
 ## 5. Exemples
 
-- Client niveau 0 : il peut miser jusqu'à 100 € sur un Simple Gagnant, 300 € sur un pari sportif,
-  et 1 000 € au total sur la journée. S'il a déjà déposé 200 € cumulés, aucun nouveau dépôt n'est
+- Client niveau 0 : il peut miser jusqu'à 50 000 FCFA sur un Simple Gagnant, 150 000 FCFA sur un pari sportif,
+  et 500 000 FCFA au total sur la journée. S'il a déjà déposé 100 000 FCFA cumulés, aucun nouveau dépôt n'est
   accepté tant que sa pièce d'identité et son selfie n'ont pas été validés.
-- Client niveau 1 avec limite personnelle de 50 €/jour : il demande à passer à 150 €/jour. La
+- Client niveau 1 avec limite personnelle de 25 000 FCFA/jour : il demande à passer à 75 000 FCFA/jour. La
   nouvelle limite ne s'applique que 48 heures après la demande et confirmation écrite.
-- Client niveau 1 qui demande un retrait de 2 500 € : le plafond de 2 000 €/jour s'applique ; la
-  demande est limitée à 2 000 € ce jour-là, le solde pouvant être demandé le lendemain (le cumul
+- Client niveau 1 qui demande un retrait de 1 250 000 FCFA : le plafond de 1 000 000 FCFA/jour s'applique ; la
+  demande est limitée à 1 000 000 FCFA ce jour-là, le solde pouvant être demandé le lendemain (le cumul
   sur 30 jours glissants reste suivi).
-- Client niveau 1 ayant déposé 2 610 € sur le mois : le seuil de 2 500 € déclenche l'exigence du
+- Client niveau 1 ayant déposé 1 305 000 FCFA sur le mois : le seuil de 1 250 000 FCFA déclenche l'exigence du
   niveau 2 (justificatif de domicile de moins de 3 mois et origine des fonds). Les dépôts ne sont
-  pas bloqués ipso facto, mais le dossier est signalé et les retraits supérieurs à 5 000 € sur
+  pas bloqués ipso facto, mais le dossier est signalé et les retraits supérieurs à 2 500 000 FCFA sur
   30 jours sont impossibles sans niveau 2.
-- Agence : un client présente un ticket gagnant de 1 200 € nets : paiement en espèces refusé
-  (plafond 999 €), virement ou chèque sous 48 heures ouvrées après présentation du ticket.
+- Agence : un client présente un ticket gagnant de 600 000 FCFA nets : paiement en espèces refusé
+  (plafond 500 000 FCFA), virement ou chèque sous 48 heures ouvrées après présentation du ticket.

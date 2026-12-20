@@ -4,12 +4,12 @@ _Étape du 20 décembre 2026 — remise à niveau, vérifications complètes et 
 
 ## Ce qui marche (vérifié à cette étape)
 
-- **Qualité** : `make lint` vert (`ruff` + `mypy --strict`, 88 fichiers) ; `pytest` **99 passés,
+- **Qualité** : `make lint` vert (`ruff` + `mypy --strict`, 95 fichiers) ; `pytest` **120 passés,
   1 E2E ignoré** sans `RUN_E2E=1` (aucun appel LLM, réseau sortant bloqué).
 - **Données** : migrations Alembic à jour, seed idempotent (8 agences, 3 comptes, 10 clients,
   10 tickets, 19 paiements), ingestion idempotente (17 documents, 169 chunks, embeddings locaux
   384 dims).
-- **Évaluations** : `make eval` → Hit@3 1,00, MRR 0,857, refus hors corpus 1,00 ; `make eval-cases`
+- **Évaluations** : `make eval` → Hit@3 1,00, MRR 0,841, refus hors corpus 1,00 ; `make eval-cases`
   (47 cas) → routage 100 %, rappel@5 100 %, refus 100 %, injections bloquées 100 % (13/13).
 - **Parcours métier en mode demo** : question sourcée avec citations, **réclamation créant un
   ticket** (outil `create_ticket` ajouté au profil de `agent_reclamations` et au cerveau démo),
@@ -29,12 +29,11 @@ _Étape du 20 décembre 2026 — remise à niveau, vérifications complètes et 
 
 ## Ce qui manque / raccourcis assumés
 
-- **Mode live non validé** : aucune clé LLM fournie ; `langchain-openai` testé avec faux appel
-  injecté. **Résilience LLM complète non câblée** : backoff exponentiel avec jitter, disjoncteur
-  partagé Redis, fournisseur de secours, quotas journaliers (champs présents, plan dans
-  `docs/ECHELLE.md` § 5.3).
-- **Rétention planifiée de l'audit** : partitions mensuelles et `AUDIT_RETENTION_DAYS` présents,
-  mais job de création de partitions futures / archivage froid / purge tracée non livré.
+- **Mode live non validé** : aucune clé LLM fournie ; le client OpenRouter/OpenAI-compatible,
+  les 429/5xx, le secours, les quotas, le repli JSON texte et le strip du raisonnement sont testés
+  avec de faux clients et transports. **Disjoncteur partagé Redis** décrit mais non câblé.
+- **Rétention planifiée de l'audit** : job `arq` cron livré (partitions futures + purge tracée
+  au-delà de `AUDIT_RETENTION_DAYS` avec ancres) ; l'archivage froid externe n'est pas implémenté.
 - **Docker / Kubernetes / Helm non exécutés** dans cet environnement (pas de Docker, pas de
   binaire `helm`) : validation statique uniquement par les tests.
 - **Temps réel** : abandonné volontairement à cette étape — les réponses `/chat` sont synchrones,
@@ -80,8 +79,42 @@ idée en 5 lignes, schéma, références exactes au code vérifiées, effet de s
 et solutions, 8 questions d'entretien, lien avec le parcours DataCamp), `docs/DEMO-5-MIN.md`
 (script mot à mot) et `docs/QUESTIONS-PIEGES.md` (30 questions/réponses). Aucun code applicatif
 modifié. Les limites listées ci-dessus restent valables et sont explicitées dans le cours :
-mode live non validé, résilience LLM avancée (backoff/jitter, disjoncteur Redis, secours,
-quotas) non câblée, archivage planifié de l'audit non livré, Docker/Kubernetes/Helm validés
-statiquement seulement, spans OTel limités au HTTP + SQLAlchemy, `AGENT_ROUTE_CONFIDENCE`
-déclarée mais non alimentée, `/metrics` sans authentification applicative et absence de
-NetworkPolicy/ServiceMonitor dans les manifests.
+mode live non validé (résilience et rétention de l'audit depuis livrées à l'étape finitions),
+disjoncteur Redis et archive froide non câblés, Docker/Kubernetes/Helm validés statiquement
+seulement, spans OTel limités au HTTP + SQLAlchemy, `AGENT_ROUTE_CONFIDENCE` déclarée mais non
+alimentée ; `/metrics`, NetworkPolicy et ServiceMonitor sont livrés à l'étape finitions.
+
+
+## Mise à jour — étape finitions (20 décembre 2026)
+
+- **PariDemo en Afrique centrale** : tous les montants du corpus, des seeds, des exemples, des
+  tests, de l'interface et de la documentation passent en FCFA (format `25 000 FCFA`, colonne
+  `payments.currency = XAF`, migration `0009_fcfa_and_audit_anchors`), sans nom de ville ni de
+  pays réel (zones et agences fictives, heures en « heure locale », fuseau UTC+1 sans ville).
+  Corpus ré-ingéré (17 documents, 169 chunks), évaluations relancées.
+- **Rendu des réponses** : plus de Markdown brut dans le chat ; `clean_chat_answer()` retire les
+  `**` et transforme les tableaux `|` en listes lisibles, et le JS construit phrases, listes et
+  tableaux uniquement par `textContent` (aucun `innerHTML`, aucun risque XSS).
+- **Résilience LLM réelle** : client compatible OpenAI (`app/core/llm_client.py`) pour OpenRouter
+  (principal `nvidia/nemotron-3.5-lightning:free`, secours `nvidia/nemotron-3.5-super-vl:free`),
+  au moins 800 jetons de sortie, raisonnement retiré, 429/5xx/timeouts avec backoff+jitter,
+  secours qui hérite de la base et de la clé du principal, quotas journaliers globaux et par
+  utilisateur (`LLM_DAILY_QUOTA`, `LLM_USER_DAILY_QUOTA`), et repli JSON texte validé Pydantic
+  avec une nouvelle tentative si invalide pour le routage et les outils.
+- **Rétention de l'audit** : job `arq` quotidien `audit_retention_job` (2 h) qui crée les
+  partitions mensuelles futures et purge les partitions plus vieilles que
+  `AUDIT_RETENTION_DAYS`, en écrivant un événement `audit.retention_purged` et des ancres de
+  chaîne (`audit_chain_anchors`) pour que `verify_audit_chain()` reste vrai.
+- **Métriques et déploiement** : `/metrics` accepte un jeton (`METRICS_TOKEN`) ou seulement un
+  appel direct depuis les réseaux internes configurés ; Ingress bloque `/metrics` ; NetworkPolicy
+  et ServiceMonitor ajoutés dans `deploy/k8s/` et le chart Helm (activés en prod).
+- **Démo publique** : trois comptes (agent, superviseur, admin) et leurs mots de passe affichés
+  sur `/ui/login` quand `PUBLIC_DEMO=true` ; bouton « Remettre la démo à zéro » réservé à
+  l'admin (`POST /ui/admin/reset-demo`, CSRF, seed rechargé, trace `demo.reset`).
+- **Page publique `/a-propos`** (sans connexion) : six lignes, schéma du parcours et lien vers le
+  dépôt ; captures 1440/390 refaites, y compris `about-1440.png` et `about-390.png`.
+- **Vérifications** : `ruff` et `mypy --strict` verts (95 fichiers) ; `pytest` **120 passés +
+  1 E2E ignoré** ; E2E Playwright exécuté avec captures ; `make eval` Hit@3 1,00, MRR 0,841,
+  refus 1,00 ; `make eval-cases` 47 cas, routage/rappel/refus/injections 100 %.
+- **Limites restantes** : mode live non exercé avec une vraie clé ; disjoncteur Redis et
+  archivage froid externe non câblés ; Docker/Kubernetes/Helm toujours validés statiquement.

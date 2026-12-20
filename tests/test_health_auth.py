@@ -7,11 +7,13 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.main import create_app
+from app.api.routes.health import authorize_metrics
 from app.core.config import Settings
 from app.core.redis import close_redis, create_redis
 from app.db.models import AuditEvent
@@ -197,3 +199,47 @@ async def test_readiness_is_503_when_redis_is_down(test_settings: Settings) -> N
             assert body["status"] == "unavailable"
             assert body["components"]["database"] == "ok"
             assert body["components"]["redis"] == "unavailable"
+
+
+def test_metrics_access_token_or_internal_network_only() -> None:
+    internal = Settings(
+        _env_file=None,
+        metrics_token="",
+        metrics_allowed_networks="10.0.0.0/8,127.0.0.1/32",
+    )
+    authorize_metrics(internal, client_host="10.1.2.3", headers={})
+    with pytest.raises(HTTPException) as external:
+        authorize_metrics(internal, client_host="8.8.8.8", headers={})
+    assert external.value.status_code == 403
+    with pytest.raises(HTTPException) as proxied:
+        authorize_metrics(
+            internal,
+            client_host="10.1.2.3",
+            headers={"x-forwarded-for": "203.0.113.10"},
+        )
+    assert proxied.value.status_code == 403
+
+    secured = Settings(
+        _env_file=None,
+        metrics_token=SecretStr("metrics-secret-token"),
+    )
+    with pytest.raises(HTTPException) as missing:
+        authorize_metrics(secured, client_host="10.0.0.5", headers={})
+    assert missing.value.status_code == 401
+    with pytest.raises(HTTPException) as wrong:
+        authorize_metrics(
+            secured,
+            client_host="10.0.0.5",
+            headers={"authorization": "Bearer wrong"},
+        )
+    assert wrong.value.status_code == 401
+    authorize_metrics(
+        secured,
+        client_host="203.0.113.5",
+        headers={"authorization": "Bearer metrics-secret-token"},
+    )
+    authorize_metrics(
+        secured,
+        client_host="203.0.113.5",
+        headers={"x-metrics-token": "metrics-secret-token"},
+    )

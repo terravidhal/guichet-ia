@@ -26,7 +26,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.logging import get_trace_id
-from app.db.models import AuditChainHead, AuditEvent, utcnow
+from app.db.models import AuditChainAnchor, AuditChainHead, AuditEvent, utcnow
 from app.guardrails.redaction import redact_mapping
 
 logger = logging.getLogger(__name__)
@@ -260,12 +260,20 @@ async def verify_audit_chain(session: AsyncSession) -> bool:
             select(AuditEvent).order_by(AuditEvent.chain_id.asc(), AuditEvent.id.asc())
         )
     ).scalars()
+    anchors = {
+        anchor.chain_id: anchor.last_hash
+        for anchor in (
+            await session.execute(select(AuditChainAnchor))
+        ).scalars()
+    }
     expected: dict[int, str] = {}
     for event in events:
         if event.chain_id < 0 or event.chain_id >= AUDIT_CHAIN_COUNT:
             logger.warning("audit_chain_unknown_shard", extra={"chain_id": event.chain_id})
             return False
-        expected_prev = expected.get(event.chain_id, GENESIS_HASH)
+        expected_prev = expected.get(
+            event.chain_id, anchors.get(event.chain_id, GENESIS_HASH)
+        )
         if event.prev_hash != expected_prev:
             return False
         recomputed = compute_event_hash(
@@ -282,6 +290,7 @@ async def verify_audit_chain(session: AsyncSession) -> bool:
         )
     ).scalars()
     for head in heads:
-        if expected.get(head.chain_id, GENESIS_HASH) != head.prev_hash:
+        fallback = anchors.get(head.chain_id, GENESIS_HASH)
+        if expected.get(head.chain_id, fallback) != head.prev_hash:
             return False
     return True

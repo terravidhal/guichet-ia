@@ -11,48 +11,48 @@ tags: ["faq", "client", "gains", "retraits", "remboursement", "reclamation"]
 # FAQ client — réponses de référence
 
 > Cette FAQ est la version de référence pour les conseillers et pour l'assistant Guichet IA. Chaque
-> réponse renvoie au document réglementaire applicable. Les montants sont en euros.
+> réponse renvoie au document réglementaire applicable. Les montants sont en FCFA.
 
 ## 1. Quel est l'âge minimum pour parier ?
 
 **18 ans révolus.** Un compte est strictement personnel : une seule personne, un seul compte. Un
-compte non vérifié (niveau 0) ne peut pas retirer et ses dépôts cumulés sont limités à 200 €.
+compte non vérifié (niveau 0) ne peut pas retirer et ses dépôts cumulés sont limités à 100 000 FCFA.
 Références : documents 05 et 06.
 
 ## 2. Quand et comment un gain hippique est-il payé ?
 
 Les rapports définitifs sont publiés au plus tard 15 minutes après l'arrivée officielle.
 En ligne, le gain est crédité sur le portefeuille sous 30 minutes. En agence, le paiement est
-immédiat en espèces jusqu'à **999 € nets** ; au-delà, il est payé par virement SEPA ou chèque,
+immédiat en espèces jusqu'à **500 000 FCFA nets** ; au-delà, il est payé par virement bancaire ou chèque,
 traité sous **48 heures ouvrées** après présentation du ticket original. Référence : document 03.
 
 ## 3. Y a-t-il une retenue sur les gains ?
 
-Oui : une retenue de **10 %** s'applique à la fraction du gain net supérieure à **1 000 €**, par
-ticket. Formule : retenue = 10 % × max(0 ; gain net − 1 000 €), avec gain net = rapport brut −
-mise. Exemple : mise 20 €, rapport brut 1 520 €, gain net 1 500 €, retenue 50 €, net versé
-1 470 €. Référence : document 03.
+Oui : une retenue de **10 %** s'applique à la fraction du gain net supérieure à **500 000 FCFA**, par
+ticket. Formule : retenue = 10 % × max(0 ; gain net − 500 000 FCFA), avec gain net = rapport brut −
+mise. Exemple : mise 10 000 FCFA, rapport brut 760 000 FCFA, gain net 750 000 FCFA, retenue 25 000 FCFA, net versé
+735 000 FCFA. Référence : document 03.
 
 ## 4. Combien de temps prend un retrait en ligne ?
 
-Le retrait est traité par PariDemo sous **24 heures ouvrées** ; le virement SEPA arrive
-généralement en **1 à 3 jours ouvrés** ensuite. Le minimum est de 10 €. Plafonds : niveau 1,
-2 000 €/jour et 5 000 € sur 30 jours glissants ; niveau 2, 15 000 €/jour et 50 000 €/mois.
+Le retrait est traité par PariDemo sous **24 heures ouvrées** ; le virement bancaire arrive
+généralement en **1 à 3 jours ouvrés** ensuite. Le minimum est de 5 000 FCFA. Plafonds : niveau 1,
+1 000 000 FCFA/jour et 2 500 000 FCFA sur 30 jours glissants ; niveau 2, 7 500 000 FCFA/jour et 25 000 000 FCFA/mois.
 Références : documents 03 et 07.
 
 ## 5. Pourquoi me demande-t-on une pièce d'identité ou un justificatif de domicile ?
 
 Pour valider votre identité (niveau 1 : pièce d'identité + selfie, sous 24 heures ouvrées au plus
 tard) et, si nécessaire, le niveau 2 (justificatif de domicile de moins de 3 mois + origine des
-fonds, sous 48 heures ouvrées). Le niveau 2 est obligatoire si vos dépôts dépassent 2 500 € sur un
-mois calendaire ou si vous demandez un retrait supérieur à 5 000 € sur 30 jours glissants.
+fonds, sous 48 heures ouvrées). Le niveau 2 est obligatoire si vos dépôts dépassent 1 250 000 FCFA sur un
+mois calendaire ou si vous demandez un retrait supérieur à 2 500 000 FCFA sur 30 jours glissants.
 Référence : document 05.
 
 ## 6. Que se passe-t-il si mon cheval est non-partant ?
 
 La mise est intégralement remboursée, quelle que soit la formule. En ligne, le remboursement est
 automatique sous **24 heures**. En agence, il est versé en espèces sur présentation du ticket
-original (pièce d'identité si le montant dépasse 150 €). Référence : document 10.
+original (pièce d'identité si le montant dépasse 75 000 FCFA). Référence : document 10.
 
 ## 7. Et si la course est annulée ou reportée ?
 
@@ -91,10 +91,10 @@ Référence : document 06.
 
 ## 12. Quelles sont mes limites de mise ?
 
-Niveau 0 : 100 €/pari hippique, 300 €/pari sportif, 1 000 €/jour, 5 000 €/semaine, 10 000 €/mois.
-Niveau 1 : 2 000 €/pari hippique, 5 000 €/pari sportif, 15 000 €/jour, 50 000 €/semaine,
-150 000 €/mois. Niveau 2 : 5 000 €/pari hippique, 10 000 €/pari sportif, 25 000 €/jour après
-autorisation conformité, 100 000 €/semaine, 300 000 €/mois. Vous pouvez toujours demander une
+Niveau 0 : 50 000 FCFA/pari hippique, 150 000 FCFA/pari sportif, 500 000 FCFA/jour, 2 500 000 FCFA/semaine, 5 000 000 FCFA/mois.
+Niveau 1 : 1 000 000 FCFA/pari hippique, 2 500 000 FCFA/pari sportif, 7 500 000 FCFA/jour, 25 000 000 FCFA/semaine,
+75 000 000 FCFA/mois. Niveau 2 : 2 500 000 FCFA/pari hippique, 5 000 000 FCFA/pari sportif, 12 500 000 FCFA/jour après
+autorisation conformité, 50 000 000 FCFA/semaine, 150 000 000 FCFA/mois. Vous pouvez toujours demander une
 limite plus basse (immédiate) ; une hausse prend effet après 48 heures et confirmation écrite.
 Référence : document 07.
 
@@ -108,9 +108,9 @@ Référence : document 04.
 
 ## 14. Quel est le plafond des paiements et dépôts en espèces en agence ?
 
-Gains payés en espèces : **999 € nets par ticket, par client et par jour** (pièce d'identité
-demandée au-delà de 150 €). Dépôts en espèces : **500 € par client et par jour**, avec pièce
-d'identité. Au-delà des 999 € de gain, paiement par virement ou chèque. Références : documents 03
+Gains payés en espèces : **500 000 FCFA nets par ticket, par client et par jour** (pièce d'identité
+demandée au-delà de 75 000 FCFA). Dépôts en espèces : **250 000 FCFA par client et par jour**, avec pièce
+d'identité. Au-delà des 500 000 FCFA de gain, paiement par virement ou chèque. Références : documents 03
 et 08.
 
 ## 15. Comment changer mon IBAN ?

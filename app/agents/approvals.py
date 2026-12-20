@@ -57,7 +57,7 @@ class ApprovalOutcome:
 def required_approvals_for(action: str, args: dict[str, Any]) -> int:
     if action == "propose_refund":
         amount = int(args.get("amount_cents", 0))
-        if amount > 150_000:
+        if amount > 75_000_000:
             return 2
     return 1
 
@@ -67,9 +67,9 @@ def allowed_approver_roles(
 ) -> frozenset[str]:
     if action == "propose_refund":
         amount = int(args.get("amount_cents", 0))
-        if amount <= 15_000:
+        if amount <= 7_500_000:
             return frozenset({"responsable_agence", "superviseur_support", "conformite"})
-        if amount <= 150_000:
+        if amount <= 75_000_000:
             return frozenset({"superviseur_support", "conformite"})
         if stage == 0:
             return frozenset({"superviseur_support"})

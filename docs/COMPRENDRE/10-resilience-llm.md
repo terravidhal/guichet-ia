@@ -9,7 +9,7 @@
 2. **Aucune bascule silencieuse** : si une clé est configurée et que l'appel live échoue, l'application ne retombe pas en mode démo ; elle échoue en mode fermé (escalade superviseur ou `503` sur `/ask`).
 3. **Bornes d'attente** : chaque appel LLM live est encadré par `asyncio.wait_for(..., timeout=LLM_TIMEOUT_SECONDS)` et par le paramètre `timeout` de `ChatOpenAI` ; le run complet est lui-même borné par `AGENT_REQUEST_TIMEOUT_SECONDS` (60 s).
 4. **Erreurs transitoires** : `LiveBrain` transmet `max_retries=LLM_MAX_RETRIES` (2 par défaut) à `ChatOpenAI` ; `LiveAnswerGenerator` utilise `max_retries=0` pour ne pas masquer un échec de génération. Une erreur 4xx ou un échec définitif lève `AgentLLMError` / `AnswerGenerationError`.
-5. **Plan résilience avancée (non câblé à cette étape)** : les champs `LLM_BACKOFF_*`, `LLM_CIRCUIT_*`, `LLM_FALLBACK_*` et `LLM_REQUESTS_PER_DAY_*` existent dans `Settings`, mais le backoff exponentiel avec jitter, le disjoncteur partagé Redis, le fournisseur de secours et les quotas journaliers restent à implémenter ; ce chapitre décrit exactement ce qui est en place et ce qui manque.
+5. **Résilience livrée (étape finitions)** : `app/core/llm_client.py` appelle l'API compatible OpenAI/OpenRouter avec `max_tokens >= 800`, retire le raisonnement, réessaie les 429/5xx/timeouts avec backoff+jitter, bascule sur `LLM_FALLBACK_*` (base et clé héritées du principal si vides) et applique les quotas journaliers `LLM_DAILY_QUOTA` / `LLM_USER_DAILY_QUOTA` dans Redis. `LiveBrain` tente le JSON natif puis les outils natifs, avec repli sur une sortie JSON texte validée Pydantic (nouvelle tentative si invalide). Le disjoncteur partagé Redis (`LLM_CIRCUIT_*`) reste un complément non câblé.
 
 ## Schéma
 
@@ -36,9 +36,10 @@ En cas d'échec en mode live :
 
 Sélection du mode :
 - `app/core/config.py` — `Settings.llm_mode` (`"live"` si `llm_api_key` non vide, sinon `"demo"`), `llm_timeout_seconds = 20.0`, `llm_max_retries = 2`, `llm_max_output_tokens = 1200`, `demo_llm_latency_ms = 0`.
-- Champs de résilience déclarés mais **non consommés** par le code actuel : `llm_backoff_base_seconds`, `llm_backoff_max_seconds`, `llm_fallback_base_url`, `llm_fallback_api_key`, `llm_fallback_model`, `llm_circuit_failure_threshold`, `llm_circuit_recovery_seconds`, `llm_circuit_half_open_max_calls`, `llm_requests_per_day_per_employee`, `llm_requests_per_day_per_agency`.
-- `app/agents/llm.py:build_brain(settings)` — retourne `LiveBrain(settings)` ou `DemoBrain(latency_ms=...)`.
-- `app/rag/generator.py:build_answer_generator(settings)` — retourne `LiveAnswerGenerator(settings)` ou `DemoAnswerGenerator(latency_ms=...)`.
+- Champs de résilience consommés par `LLMClient` : `llm_timeout_seconds`, `llm_max_retries`, `llm_backoff_base_seconds`, `llm_backoff_max_seconds`, `llm_max_output_tokens` (minimum 800), `llm_daily_quota`, `llm_user_daily_quota`, `llm_fallback_base_url`, `llm_fallback_api_key`, `llm_fallback_model`. Le disjoncteur (`llm_circuit_failure_threshold`, `llm_circuit_recovery_seconds`, `llm_circuit_half_open_max_calls`) est déclaré mais pas encore consommé.
+- `app/agents/llm.py:build_brain(settings, redis)` — retourne `LiveBrain` ou `DemoBrain`.
+- `app/rag/generator.py:build_answer_generator(settings, redis)` — retourne `LiveAnswerGenerator` ou `DemoAnswerGenerator`.
+- `app/core/llm_client.py` — `LLMClient.complete()` (retries, secours, quotas, raisonnement retiré, JSON texte) ; les tests sont dans `tests/test_llm_resilience.py` avec de faux transports et de faux clients.
 
 Mode live :
 - `app/agents/llm.py:LiveBrain._llm()` — `ChatOpenAI(model=..., base_url=..., api_key=..., timeout=settings.llm_timeout_seconds, max_retries=settings.llm_max_retries, temperature=0, max_tokens=...)`.
@@ -131,7 +132,7 @@ Ce code n'existe pas dans le dépôt : c'est le plan à intégrer autour des app
 4. **Q : Que se passe-t-il si `/ask` échoue en mode live ?**
    **R :** `LiveAnswerGenerator` lève `AnswerGenerationError` ; la route `/ask` répond `503` avec un message invitant à escalader. Aucune réponse partielle ou inventée n'est renvoyée.
 5. **Q : `LLM_MAX_RETRIES=2` suffit-il comme stratégie de résilience ?**
-   **R :** Non. C'est un retry du client `ChatOpenAI` sur le cerveau live, borné, mais il n'y a pas de backoff+jitter maison, pas de disjoncteur partagé, pas de fournisseur de secours ni de quota journalier effectif. Ce sont les champs non consommés de `Settings`, documentés comme reste à câbler.
+   **R :** Non. Le client résilient ajoute backoff exponentiel avec jitter, fournisseur de secours et quotas journaliers, et les tests les exercent avec un faux transport. Le disjoncteur partagé Redis n'est pas encore câblé.
 6. **Q : Pourquoi un disjoncteur doit-il être partagé dans Redis ?**
    **R :** Parce que plusieurs instances API traitent les requêtes. Un disjoncteur en mémoire ouvrirait et fermerait différemment par instance ; partagé, il protège globalement le fournisseur et évite la tempête de retries quand il est déjà en panne.
 7. **Q : Comment géreriez-vous les erreurs 4xx vs 5xx/429 ?**

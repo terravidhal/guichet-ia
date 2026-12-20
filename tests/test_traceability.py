@@ -146,7 +146,7 @@ async def test_sensitive_proposal_trace_audits_approval_step(
         json={
             "message": (
                 "Réclamation : le client C-000105 conteste le retard de paiement "
-                "et demande un geste commercial de 20 €."
+                "et demande un geste commercial de 10 000 FCFA."
             )
         },
     )

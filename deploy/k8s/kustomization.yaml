@@ -11,6 +11,8 @@ resources:
   - service.yaml
   - ingress.yaml
   - hpa.yaml
+  - networkpolicy.yaml
+  - servicemonitor.yaml
   - migrate-job.yaml
 
 # Create the Secret separately from secret.example.yaml (replace every REPLACE_ME

@@ -52,3 +52,18 @@ def test_unsupported_database_scheme_is_rejected() -> None:
     settings = Settings(_env_file=None, database_url="mysql://localhost/db")
     with pytest.raises(ValueError):
         _ = settings.async_database_url
+
+
+def test_llm_and_metrics_defaults_are_safe() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.llm_base_url == "https://openrouter.ai/api/v1"
+    assert settings.llm_model == "nvidia/nemotron-3.5-lightning:free"
+    assert settings.llm_fallback_model == "nvidia/nemotron-3.5-super-vl:free"
+    assert settings.llm_max_output_tokens >= 800
+    assert settings.llm_daily_quota >= 1
+    assert settings.llm_user_daily_quota >= 1
+    assert settings.metrics_token.get_secret_value() == ""
+    assert settings.public_demo is True
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, llm_max_output_tokens=100)

@@ -55,12 +55,13 @@ class RagService:
         embedder: Embedder,
         cache: RagAnswerCache,
         generator: AnswerGenerator | None = None,
+        redis: Any | None = None,
     ) -> None:
         self._settings = settings
         self._session_factory = session_factory
         self._embedder = embedder
         self._cache = cache
-        self._generator = generator or build_answer_generator(settings)
+        self._generator = generator or build_answer_generator(settings, redis=redis)
 
     async def _record_search(
         self,
@@ -153,7 +154,7 @@ class RagService:
                 )
             else:
                 generated = await self._generator.generate(
-                    normalized_question, passages
+                    normalized_question, passages, actor_id=actor
                 )
                 result = RagAnswer(
                     answer=generated.answer,

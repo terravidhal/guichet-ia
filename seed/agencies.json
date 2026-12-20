@@ -1,57 +1,57 @@
 [
   {
-    "id": "AG-IDF-01",
-    "name": "Paris Opéra",
-    "region": "Île-de-France",
+    "id": "AG-ZC-01",
+    "name": "Agence Centre-Ville",
+    "region": "Zone Centre",
     "extended_hours": true,
     "status": "open"
   },
   {
-    "id": "AG-ARA-01",
-    "name": "Lyon Part-Dieu",
-    "region": "Auvergne-Rhône-Alpes",
+    "id": "AG-ZN-01",
+    "name": "Agence Grand Marché",
+    "region": "Zone Nord",
     "extended_hours": false,
     "status": "open"
   },
   {
-    "id": "AG-ARA-02",
-    "name": "Grenoble Centre",
-    "region": "Auvergne-Rhône-Alpes",
+    "id": "AG-ZN-02",
+    "name": "Agence Rivière",
+    "region": "Zone Nord",
     "extended_hours": false,
     "status": "open"
   },
   {
-    "id": "AG-GE-01",
-    "name": "Strasbourg Kléber",
-    "region": "Grand Est",
+    "id": "AG-ZE-01",
+    "name": "Agence Place du Marché",
+    "region": "Zone Est",
     "extended_hours": false,
     "status": "open"
   },
   {
-    "id": "AG-HDF-01",
-    "name": "Lille Centre",
-    "region": "Hauts-de-France",
+    "id": "AG-ZO-01",
+    "name": "Agence Gare Nord",
+    "region": "Zone Ouest",
     "extended_hours": false,
     "status": "open"
   },
   {
-    "id": "AG-NA-01",
-    "name": "Bordeaux Mériadeck",
-    "region": "Nouvelle-Aquitaine",
+    "id": "AG-ZS-01",
+    "name": "Agence Jardin Public",
+    "region": "Zone Sud",
     "extended_hours": false,
     "status": "open"
   },
   {
-    "id": "AG-OCC-01",
-    "name": "Toulouse Capitole",
-    "region": "Occitanie",
+    "id": "AG-ZL-01",
+    "name": "Agence Place Centrale",
+    "region": "Zone Littorale",
     "extended_hours": false,
     "status": "open"
   },
   {
-    "id": "AG-PACA-01",
-    "name": "Marseille Vieux-Port",
-    "region": "Provence-Alpes-Côte d'Azur",
+    "id": "AG-ZV-01",
+    "name": "Agence Port",
+    "region": "Zone des Savanes",
     "extended_hours": false,
     "status": "open"
   }

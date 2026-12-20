@@ -22,15 +22,15 @@ la conservation, d'intégrité et de confidentialité. Les traitements sont docu
 registre interne tenu par la Direction conformité.
 
 - **Responsable de traitement** : PariDemo SAS (société fictive), siège de démonstration au
-  75000 Paris.
+  quartier administratif.
 - **Délégué à la protection des données (DPO)** : `dpo@paridemo.example`, joignable par courrier
-  à PariDemo — DPO — BP 90002 — 75000 Paris. Le DPO peut être saisi par tout client ou
+  à PariDemo — DPO — BP 90002 — quartier administratif. Le DPO peut être saisi par tout client ou
   collaborateur pour une question relative à ses données.
 - **Accès aux données** : strictement limité aux collaborateurs habilités par leur rôle et par
   leur périmètre d'agence. Les conseillers voient le statut KYC et les motifs de rejet, jamais
   l'image des pièces d'identité ni le numéro complet de pièce d'identité (documents 05 et 11).
-- **Lieu de stockage** : les données clients, de jeu et de conformité sont hébergées dans l'Union
-  européenne. Aucun transfert hors de l'Espace économique européen n'est réalisé sans base légale
+- **Lieu de stockage** : les données clients, de jeu et de conformité sont hébergées dans la zone
+  régionale. Aucun transfert hors de la zone régionale de démonstration n'est réalisé sans base légale
   et garanties appropriées, validées par le DPO.
 
 ## 2. Finalités et bases légales (univers fictif)
@@ -121,8 +121,8 @@ applicables.
 - Les prestataires qui traitent des données pour PariDemo sont liés par un contrat de
   sous-traitance fictif, évalués avant engagement, et n'agissent que sur instruction documentée.
   La liste des sous-traitants est communiquée par le DPO sur demande.
-- Les sauvegardes sont chiffrées, conservées **35 jours**, restaurables, et hébergées dans l'Union
-  européenne. Les tests de restauration sont réalisés deux fois par an.
+- Les sauvegardes sont chiffrées, conservées **35 jours**, restaurables, et hébergées dans la zone
+  régionale. Les tests de restauration sont réalisés deux fois par an.
 - Tout incident de sécurité (fuite, accès non autorisé, altération de données, compte compromis)
   est qualifié sous **24 heures**. S'il présente un risque pour les droits et libertés, il est
   notifié à l'autorité de protection des données fictive sous **72 heures**, inscrit au registre

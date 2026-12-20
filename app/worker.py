@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from arq import cron
 from arq.connections import RedisSettings
 
+from app.audit.retention import audit_retention_job
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import create_db_engine, create_session_factory
@@ -33,7 +35,10 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions: ClassVar[list[Any]] = [ingest_corpus_job]
+    functions: ClassVar[list[Any]] = [ingest_corpus_job, audit_retention_job]
+    cron_jobs: ClassVar[list[Any]] = [
+        cron(audit_retention_job, hour=2, minute=0, run_at_startup=False)
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(_settings.redis_url)

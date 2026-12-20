@@ -14,15 +14,17 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import Protocol, cast
+from typing import Any, Protocol
 
 from app.core.config import Settings
+from app.core.llm_client import LLMClient, LLMError
 from app.core.metrics import (
     LLM_CALL_DURATION_SECONDS,
     LLM_CALLS_TOTAL,
     RAG_GENERATION_DURATION_SECONDS,
 )
-from app.core.tokens import estimate_tokens, usage_from_response
+from app.core.tokens import estimate_tokens
+from app.guardrails.formatting import clean_chat_answer
 from app.guardrails.redaction import redact_text
 from app.rag.retrieval import RetrievedPassage, filter_query_terms
 
@@ -57,7 +59,10 @@ class GeneratedAnswer:
 
 class AnswerGenerator(Protocol):
     async def generate(
-        self, question: str, passages: list[RetrievedPassage]
+        self,
+        question: str,
+        passages: list[RetrievedPassage],
+        actor_id: str | None = None,
     ) -> GeneratedAnswer: ...
 
 
@@ -69,48 +74,83 @@ def _question_tokens(question: str) -> set[str]:
     }
 
 
-def _body_units(content: str) -> list[str]:
-    """Split a passage body into citable units, joining wrapped Markdown lines."""
-    blocks: list[list[str]] = []
-    current: list[str] = []
-    for raw_line in content.splitlines():
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            if current:
-                blocks.append(current)
-                current = []
-            continue
-        if stripped.startswith("|") and set(stripped) <= set("|-: "):
-            continue
-        if stripped.startswith("|"):
-            if current:
-                blocks.append(current)
-                current = []
-            blocks.append([stripped])
-            continue
-        if re.match(r"^(?:[-*+]|\d+\.)\s+", stripped):
-            if current:
-                blocks.append(current)
-            cleaned = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", stripped)
-            current = [cleaned]
-        else:
-            current.append(stripped)
-    if current:
-        blocks.append(current)
+def _strip_markdown_inline(value: str) -> str:
+    cleaned = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2) or "", value)
+    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
+    return " ".join(cleaned.replace("**", "").replace("__", "").split())
 
+
+def _body_units(content: str) -> list[str]:
+    """Split a passage body into clean citable units (no raw Markdown tables)."""
+    lines = content.splitlines()
     units: list[str] = []
-    for block in blocks:
-        if len(block) == 1 and block[0].startswith("|"):
-            units.append(block[0])
-            continue
-        text = " ".join(line.lstrip("> ").strip() for line in block).strip()
+    paragraph: list[str] = []
+    table_rows: list[list[str]] = []
+
+    def flush_paragraph() -> None:
+        if not paragraph:
+            return
+        text = " ".join(paragraph).strip()
+        paragraph.clear()
         text = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", text)
         if not text:
-            continue
+            return
         for sentence in re.split(r"(?<=[.!?])\s+", text):
-            sentence = sentence.strip()
-            if len(sentence) >= 20:
-                units.append(sentence)
+            cleaned = _strip_markdown_inline(sentence)
+            if len(cleaned) >= 20:
+                units.append(cleaned)
+
+    def flush_table() -> None:
+        if not table_rows:
+            return
+        rows = [row for row in table_rows if any(cell for cell in row)]
+        table_rows.clear()
+        if not rows:
+            return
+        header = rows[0]
+        data_rows = rows[1:] if len(rows) > 1 else []
+        if not data_rows:
+            text = _strip_markdown_inline(" · ".join(header))
+            if text:
+                units.append(text)
+            return
+        for row in data_rows:
+            parts: list[str] = []
+            for index, cell in enumerate(row):
+                if not cell:
+                    continue
+                label = header[index] if index < len(header) and header[index] else None
+                parts.append(f"{label} : {cell}" if label else cell)
+            if parts:
+                units.append(" · ".join(parts))
+
+    for raw_line in lines:
+        stripped = raw_line.strip()
+        is_table = stripped.startswith("|") and stripped.endswith("|")
+        if is_table:
+            flush_paragraph()
+            if not re.match(r"^\|[\s:|-]+\|$", stripped) or "-" not in stripped:
+                cells = [
+                    _strip_markdown_inline(cell)
+                    for cell in stripped.strip("|").split("|")
+                ]
+                table_rows.append(cells)
+            continue
+        flush_table()
+        if not stripped or stripped.startswith("#") or stripped.startswith("```"):
+            flush_paragraph()
+            continue
+        if re.match(r"^(?:[-*+]|\d+\.)\s+", stripped):
+            flush_paragraph()
+            cleaned = _strip_markdown_inline(
+                re.sub(r"^(?:[-*+]|\d+\.)\s+", "", stripped)
+            )
+            if len(cleaned) >= 15:
+                units.append(cleaned)
+            continue
+        paragraph.append(stripped.lstrip("> ").strip())
+    flush_table()
+    flush_paragraph()
     return units
 
 
@@ -143,7 +183,10 @@ class DemoAnswerGenerator:
         self._latency_seconds = max(0, latency_ms) / 1000.0
 
     async def generate(
-        self, question: str, passages: list[RetrievedPassage]
+        self,
+        question: str,
+        passages: list[RetrievedPassage],
+        actor_id: str | None = None,
     ) -> GeneratedAnswer:
         started = time.perf_counter()
         if self._latency_seconds > 0:
@@ -208,7 +251,7 @@ class DemoAnswerGenerator:
                     input_tokens=input_tokens,
                     output_tokens=estimate_tokens(refusal),
                 )
-            answer = "D'après le corpus interne : " + " ".join(parts)
+            answer = clean_chat_answer("D'après le corpus interne : " + " ".join(parts))
             return GeneratedAnswer(
                 answer=answer,
                 citations=citations,
@@ -236,6 +279,8 @@ def _build_grounding_messages(
         "3. Si les passages ne permettent pas de répondre, réponds exactement REFUS.\n"
         "4. Ne donne aucun conseil de pari, aucune prédiction de gain et aucune "
         "promesse commerciale.\n"
+        "5. Réponds en phrases claires ; n'utilise ni gras Markdown (**), ni "
+        "tableau Markdown (|).\n"
     )
     blocks: list[str] = []
     for index, passage in enumerate(passages, start=1):
@@ -251,18 +296,27 @@ def _build_grounding_messages(
 
 
 class LiveAnswerGenerator:
-    """OpenAI-compatible LangChain client with strict post-generation checking."""
+    """OpenAI-compatible client with strict post-generation grounding checks."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        client: LLMClient | None = None,
+        redis: Any | None = None,
+    ) -> None:
         self._settings = settings
         self._mode = "live"
+        self._client = client or LLMClient(settings, redis=redis)
 
     async def generate(
-        self, question: str, passages: list[RetrievedPassage]
+        self,
+        question: str,
+        passages: list[RetrievedPassage],
+        actor_id: str | None = None,
     ) -> GeneratedAnswer:
         started = time.perf_counter()
         try:
-            raw_result = await self._call_llm(question, passages)
+            raw_result = await self._call_llm(question, passages, actor_id=actor_id)
             if isinstance(raw_result, tuple):
                 answer_text, input_tokens, output_tokens = raw_result
             else:
@@ -289,7 +343,7 @@ class LiveAnswerGenerator:
                 time.perf_counter() - started
             )
 
-        stripped = answer_text.strip()
+        stripped = clean_chat_answer(answer_text)
         if stripped == "REFUS" or not stripped:
             return GeneratedAnswer(
                 answer=REFUSAL_MESSAGE,
@@ -322,50 +376,39 @@ class LiveAnswerGenerator:
         )
 
     async def _call_llm(
-        self, question: str, passages: list[RetrievedPassage]
+        self,
+        question: str,
+        passages: list[RetrievedPassage],
+        actor_id: str | None = None,
     ) -> str | tuple[str, int, int]:
-        from langchain_core.messages import HumanMessage, SystemMessage
-        from langchain_openai import ChatOpenAI
-
         settings = self._settings
-        llm = ChatOpenAI(
-            model=settings.llm_model,
-            base_url=settings.llm_base_url,
-            api_key=cast(object, settings.llm_api_key.get_secret_value()),
-            timeout=settings.llm_timeout_seconds,
-            max_retries=0,
-            temperature=0,
-            max_tokens=settings.llm_max_output_tokens,
-        )
         system_prompt, human_prompt = _build_grounding_messages(question, passages)
-        response = await asyncio.wait_for(
-            llm.ainvoke(
-                [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
-            ),
-            timeout=settings.llm_timeout_seconds,
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": human_prompt},
+        ]
+        try:
+            response = await self._client.complete(
+                messages,
+                actor_id=actor_id,
+                max_tokens=settings.llm_max_output_tokens,
+            )
+        except LLMError as exc:
+            logger.warning(
+                "rag_llm_client_failed", extra={"error_type": type(exc).__name__}
+            )
+            raise AnswerGenerationError("LLM call failed") from exc
+        text = response.content
+        input_tokens = response.input_tokens or estimate_tokens(
+            system_prompt + "\n" + human_prompt
         )
-        input_tokens, output_tokens = usage_from_response(response)
-        content = response.content
-        if isinstance(content, list):
-            text_parts: list[str] = []
-            for block in content:
-                if isinstance(block, str):
-                    text_parts.append(block)
-                elif isinstance(block, dict):
-                    text = block.get("text")
-                    if isinstance(text, str):
-                        text_parts.append(text)
-            text = "\n".join(text_parts)
-        else:
-            text = str(content)
-        if input_tokens == 0:
-            input_tokens = estimate_tokens(system_prompt + "\n" + human_prompt)
-        if output_tokens == 0:
-            output_tokens = estimate_tokens(text)
+        output_tokens = response.output_tokens or estimate_tokens(text)
         return text, input_tokens, output_tokens
 
 
-def build_answer_generator(settings: Settings) -> AnswerGenerator:
+def build_answer_generator(
+    settings: Settings, redis: Any | None = None
+) -> AnswerGenerator:
     if settings.llm_mode == "live":
-        return LiveAnswerGenerator(settings)
+        return LiveAnswerGenerator(settings, redis=redis)
     return DemoAnswerGenerator(latency_ms=settings.demo_llm_latency_ms)

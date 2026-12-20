@@ -74,8 +74,8 @@ async def test_seed_is_idempotent_and_passwords_are_hashed(
             assert ticket.priority == "P3"
             payment = await session.get(Payment, "P-2026-000101")
             assert payment is not None
-            assert payment.amount_cents == 147000
-            assert payment.withholding_cents == 5000
+            assert payment.amount_cents == 73_500_000
+            assert payment.withholding_cents == 2_500_000
     finally:
         await engine.dispose()
 

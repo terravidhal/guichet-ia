@@ -56,6 +56,20 @@ ingress:
   tlsSecretName: guichet-ia-tls
   annotations: {}
 
+networkPolicy:
+  enabled: true
+  apiPort: 8000
+  ingressNamespaces:
+    - ingress-nginx
+  monitoringNamespaces:
+    - monitoring
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels:
+    release: monitoring
+
 hpa:
   enabled: false
   minReplicas: 1
@@ -110,17 +124,17 @@ config:
   RETRIEVAL_STRONG_VECTOR_SCORE: "0.65"
   RETRIEVAL_RRF_K: "60"
   RETRIEVAL_CACHE_TTL_SECONDS: "300"
-  LLM_BASE_URL: "https://api.example.invalid/v1"
-  LLM_MODEL: "demo-model"
-  LLM_TIMEOUT_SECONDS: "20"
+  LLM_BASE_URL: "https://openrouter.ai/api/v1"
+  LLM_MODEL: "nvidia/nemotron-3.5-lightning:free"
+  LLM_TIMEOUT_SECONDS: "40"
   LLM_MAX_RETRIES: "2"
   LLM_BACKOFF_BASE_SECONDS: "0.5"
   LLM_BACKOFF_MAX_SECONDS: "4"
   LLM_MAX_OUTPUT_TOKENS: "1200"
-  LLM_REQUESTS_PER_DAY_PER_EMPLOYEE: "200"
-  LLM_REQUESTS_PER_DAY_PER_AGENCY: "1000"
-  LLM_FALLBACK_BASE_URL: "https://fallback.example.invalid/v1"
-  LLM_FALLBACK_MODEL: "demo-fallback-model"
+  LLM_DAILY_QUOTA: "200"
+  LLM_USER_DAILY_QUOTA: "50"
+  LLM_FALLBACK_BASE_URL: ""
+  LLM_FALLBACK_MODEL: "nvidia/nemotron-3.5-super-vl:free"
   LLM_CIRCUIT_FAILURE_THRESHOLD: "5"
   LLM_CIRCUIT_RECOVERY_SECONDS: "30"
   LLM_CIRCUIT_HALF_OPEN_MAX_CALLS: "1"
@@ -151,5 +165,7 @@ config:
   OTEL_EXPORTER_OTLP_INSECURE: "true"
   METRICS_ENABLED: "true"
   METRICS_PATH: "/metrics"
+  METRICS_ALLOWED_NETWORKS: "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
   CONSOLE_ENABLED: "true"
+  PUBLIC_DEMO: "true"
   SEED_ON_STARTUP: "false"

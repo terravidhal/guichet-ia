@@ -25,7 +25,14 @@ from app.agents.heuristics import (
 )
 from app.agents.state import AgentName, AgentState, Category
 from app.core.config import Settings
-from app.core.tokens import estimate_tokens, usage_from_response
+from app.core.llm_client import (
+    LLMClient,
+    LLMError,
+    LLMQuotaExceededError,
+    LLMResponse,
+    extract_json_object,
+)
+from app.core.tokens import estimate_tokens
 from app.guardrails.redaction import redact_text
 
 logger = logging.getLogger(__name__)
@@ -56,9 +63,22 @@ class AgentDecision(BaseModel):
     output_tokens: int = 0
 
 
+class ToolStepPayload(BaseModel):
+    """Text JSON fallback contract used when native function calling is unavailable."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool_name: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    finish: bool = False
+
+
 class AgentBrain(Protocol):
     async def route(
-        self, message: str, history: list[dict[str, str]]
+        self,
+        message: str,
+        history: list[dict[str, str]],
+        actor_id: str | None = None,
     ) -> RouteDecision: ...
 
     async def next_step(
@@ -67,6 +87,7 @@ class AgentBrain(Protocol):
         state: AgentState,
         allowed_tools: list[str],
         tool_schemas: list[dict[str, Any]],
+        actor_id: str | None = None,
     ) -> AgentDecision: ...
 
 
@@ -205,7 +226,10 @@ class DemoBrain:
             await asyncio.sleep(self._latency_seconds)
 
     async def route(
-        self, message: str, history: list[dict[str, str]]
+        self,
+        message: str,
+        history: list[dict[str, str]],
+        actor_id: str | None = None,
     ) -> RouteDecision:
         await self._simulate_llm_delay()
         normalized = normalize(message)
@@ -255,6 +279,7 @@ class DemoBrain:
         state: AgentState,
         allowed_tools: list[str],
         tool_schemas: list[dict[str, Any]],
+        actor_id: str | None = None,
     ) -> AgentDecision:
         await self._simulate_llm_delay()
         decision = await self._next_step_decision(agent, state, allowed_tools)
@@ -353,7 +378,7 @@ class DemoBrain:
                     )
             if client_id and is_goodwill_request(normalized):
                 amounts = extract_amounts_cents(message)
-                if amounts and 0 < amounts[0] <= 10_000:
+                if amounts and 0 < amounts[0] <= 5_000_000:
                     return AgentDecision(
                         tool_name="propose_goodwill_credit",
                         arguments={
@@ -375,7 +400,7 @@ class DemoBrain:
                 if pending is not None:
                     arguments["payment_id"] = pending["id"]
                     arguments["amount_cents"] = int(pending["amount_cents"])
-                elif amounts and 0 < amounts[0] <= 1_000_000:
+                elif amounts and 0 < amounts[0] <= 500_000_000:
                     arguments["amount_cents"] = amounts[0]
                 else:
                     return AgentDecision(finish=True)
@@ -423,35 +448,35 @@ class DemoBrain:
 
 
 class LiveBrain:
-    """OpenAI-compatible function calling through LangChain (fail-closed)."""
+    """OpenAI-compatible routing and tool-calling through the resilient client.
 
-    def __init__(self, settings: Settings) -> None:
+    Native JSON mode/function calling is attempted first; reasoning models
+    that do not support it automatically fall back to a text JSON request
+    validated with Pydantic, retried once if the output is invalid.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        client: LLMClient | None = None,
+        redis: Any | None = None,
+    ) -> None:
         self._settings = settings
-
-    def _llm(self) -> Any:
-        from langchain_openai import ChatOpenAI
-
-        return ChatOpenAI(
-            model=self._settings.llm_model,
-            base_url=self._settings.llm_base_url,
-            api_key=cast(object, self._settings.llm_api_key.get_secret_value()),
-            timeout=self._settings.llm_timeout_seconds,
-            max_retries=self._settings.llm_max_retries,
-            temperature=0,
-            max_tokens=self._settings.llm_max_output_tokens,
-        )
+        self._client = client or LLMClient(settings, redis=cast(Any, redis))
 
     async def route(
-        self, message: str, history: list[dict[str, str]]
+        self,
+        message: str,
+        history: list[dict[str, str]],
+        actor_id: str | None = None,
     ) -> RouteDecision:
-        from langchain_core.messages import HumanMessage, SystemMessage
-
         system = (
             "Tu es le routeur de Guichet IA, assistant interne fictif de PariDemo. "
             "Classe chaque demande dans une seule catégorie parmi : information, "
             "reclamation, paiement_gains, compte_identite, jeu_responsable, hors_sujet. "
             "Donne un score de confiance entre 0 et 1. Si la demande est ambiguë, "
-            "baisse la confiance. Réponds en JSON structuré."
+            "baisse la confiance. Réponds uniquement par un objet JSON valide avec "
+            "les clés category, confidence et reason."
         )
         transcript = "\n".join(
             f"{item.get('author', 'employe')}: {redact_text(str(item.get('content', '')))}"
@@ -463,49 +488,120 @@ class LiveBrain:
             if transcript
             else safe_message
         )
-        try:
-            structured = self._llm().with_structured_output(
-                RoutePayload, include_raw=True
-            )
-            raw: Any = await asyncio.wait_for(
-                structured.ainvoke(
-                    [SystemMessage(content=system), HumanMessage(content=human)]
-                ),
-                timeout=self._settings.llm_timeout_seconds,
-            )
-            raw_message: Any = None
-            if isinstance(raw, dict):
-                if raw.get("parsing_error") is not None:
-                    raise AgentLLMError("Router LLM returned invalid payload")
-                parsed: Any = raw.get("parsed")
-                raw_message = raw.get("raw")
-            else:
-                parsed = raw
-            payload = (
-                parsed
-                if isinstance(parsed, RoutePayload)
-                else RoutePayload.model_validate(parsed)
-            )
-            input_tokens, output_tokens = usage_from_response(raw_message)
-            if input_tokens == 0:
-                input_tokens = estimate_tokens(system + human)
-            if output_tokens == 0:
-                output_tokens = estimate_tokens(payload.model_dump_json())
-            return RouteDecision(
-                category=payload.category,
-                confidence=payload.confidence,
-                reason=payload.reason,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-            )
-        except AgentLLMError:
-            raise
-        except Exception as exc:
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": human},
+        ]
+        attempts: list[tuple[str, list[dict[str, str]], dict[str, Any] | None]] = [
+            ("json_mode", messages, {"type": "json_object"})
+        ]
+        input_tokens = 0
+        output_tokens = 0
+        invalid_reason = ""
+        for label, attempt_messages, response_format in attempts:
+            try:
+                response = await self._client.complete(
+                    attempt_messages,
+                    actor_id=actor_id,
+                    response_format=response_format,
+                    max_tokens=self._settings.llm_max_output_tokens,
+                )
+            except LLMQuotaExceededError as exc:
+                raise AgentLLMError("Router LLM quota exceeded") from exc
+            except LLMError as exc:
+                logger.warning(
+                    "agent_router_llm_failed",
+                    extra={"error_type": type(exc).__name__, "attempt": label},
+                )
+                break
+            input_tokens += response.input_tokens
+            output_tokens += response.output_tokens
+            payload = self._validate_route(response.content)
+            if payload is not None:
+                return self._route_decision(
+                    payload, response, input_tokens, output_tokens, system + human
+                )
+            invalid_reason = response.content[:300]
             logger.warning(
-                "agent_router_llm_failed",
-                extra={"error_type": type(exc).__name__},
+                "agent_router_json_invalid", extra={"attempt": label}
             )
-            raise AgentLLMError("Router LLM unavailable") from exc
+
+        # Text JSON fallback: ask for JSON in plain text and validate with Pydantic.
+        for attempt in range(2):
+            extra = (
+                human
+                if attempt == 0
+                else (
+                    f"{human}\n\nLa réponse précédente était invalide : "
+                    f"{invalid_reason}\nRéponds uniquement avec un objet JSON "
+                    "respectant exactement le schéma demandé."
+                )
+            )
+            fallback_messages = [
+                {"role": "system", "content": system},
+                {"role": "user", "content": extra},
+            ]
+            try:
+                response = await self._client.complete(
+                    fallback_messages,
+                    actor_id=actor_id,
+                    response_format=None,
+                    max_tokens=self._settings.llm_max_output_tokens,
+                )
+            except LLMQuotaExceededError as exc:
+                raise AgentLLMError("Router LLM quota exceeded") from exc
+            except LLMError as exc:
+                logger.warning(
+                    "agent_router_llm_failed",
+                    extra={"error_type": type(exc).__name__, "attempt": "json_text"},
+                )
+                break
+            input_tokens += response.input_tokens
+            output_tokens += response.output_tokens
+            payload = self._validate_route(response.content)
+            if payload is not None:
+                return self._route_decision(
+                    payload, response, input_tokens, output_tokens, system + human
+                )
+            invalid_reason = response.content[:300]
+            logger.warning(
+                "agent_router_json_invalid", extra={"attempt": "json_text"}
+            )
+        raise AgentLLMError("Router LLM returned invalid payload")
+
+    def _route_decision(
+        self,
+        payload: RoutePayload,
+        response: LLMResponse,
+        input_tokens: int,
+        output_tokens: int,
+        prompt_text: str,
+    ) -> RouteDecision:
+        if input_tokens == 0:
+            input_tokens = estimate_tokens(prompt_text)
+        if output_tokens == 0:
+            output_tokens = estimate_tokens(payload.model_dump_json())
+        logger.info(
+            "agent_router_llm_completed",
+            extra={"provider": response.provider, "model": response.model},
+        )
+        return RouteDecision(
+            category=payload.category,
+            confidence=payload.confidence,
+            reason=payload.reason,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+
+    def _validate_route(self, text: str) -> RoutePayload | None:
+        raw = extract_json_object(text)
+        if raw is None:
+            return None
+        try:
+            decoded = json.loads(raw)
+            return RoutePayload.model_validate(decoded)
+        except (ValueError, TypeError):
+            return None
 
     async def next_step(
         self,
@@ -513,9 +609,8 @@ class LiveBrain:
         state: AgentState,
         allowed_tools: list[str],
         tool_schemas: list[dict[str, Any]],
+        actor_id: str | None = None,
     ) -> AgentDecision:
-        from langchain_core.messages import HumanMessage, SystemMessage
-
         if not allowed_tools:
             return AgentDecision(finish=True)
         system = (
@@ -524,7 +619,9 @@ class LiveBrain:
             "Les outils proposant une action sensible (remboursement, geste commercial, "
             "déblocage) créent une proposition soumise à validation humaine ; ne promets "
             "jamais une exécution immédiate. N'invente aucun montant ni identifiant. "
-            "Quand les informations nécessaires sont réunies, ne demande plus d'outil."
+            "Quand les informations nécessaires sont réunies, ne demande plus d'outil. "
+            "Réponds uniquement par un objet JSON valide avec les clés tool_name "
+            "(nom d'outil ou null), arguments (objet) et finish (booléen)."
         )
         observations = redact_text(
             json.dumps(
@@ -543,48 +640,155 @@ class LiveBrain:
             f"Historique:\n{history}\n"
             f"Observations outils:\n{observations}"
         )
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": human},
+        ]
+        input_tokens = 0
+        output_tokens = 0
         try:
-            llm = self._llm().bind_tools(tool_schemas, tool_choice="auto")
-            response = await asyncio.wait_for(
-                llm.ainvoke(
-                    [SystemMessage(content=system), HumanMessage(content=human)]
-                ),
-                timeout=self._settings.llm_timeout_seconds,
+            native = await self._client.complete(
+                messages,
+                actor_id=actor_id,
+                tools=tool_schemas,
+                tool_choice="auto",
+                max_tokens=self._settings.llm_max_output_tokens,
             )
-        except Exception as exc:
+        except LLMQuotaExceededError as exc:
+            raise AgentLLMError("Agent LLM quota exceeded") from exc
+        except LLMError as exc:
             logger.warning(
-                "agent_llm_failed",
+                "agent_llm_native_tools_unavailable",
                 extra={"agent": agent.value, "error_type": type(exc).__name__},
             )
-            raise AgentLLMError("Agent LLM unavailable") from exc
-        input_tokens, output_tokens = usage_from_response(response)
-        if input_tokens == 0:
-            input_tokens = estimate_tokens(system + "\n" + human)
-        raw_calls = getattr(response, "tool_calls", None) or []
-        if not raw_calls:
-            if output_tokens == 0:
-                output_tokens = estimate_tokens(str(getattr(response, "content", "")))
+        else:
+            input_tokens += native.input_tokens
+            output_tokens += native.output_tokens
+            if native.tool_calls:
+                first = native.tool_calls[0]
+                name = str(first.get("name", ""))
+                raw_args = first.get("args", {})
+                arguments = (
+                    cast(dict[str, Any], raw_args)
+                    if isinstance(raw_args, dict)
+                    else {}
+                )
+                if name not in allowed_tools:
+                    return AgentDecision(
+                        finish=True,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens,
+                    )
+                return AgentDecision(
+                    tool_name=name,
+                    arguments=arguments,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                )
+            if not native.content:
+                return AgentDecision(
+                    finish=True,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                )
+            payload = self._validate_tool_step(native.content)
+            if payload is not None:
+                decision = self._tool_decision(
+                    payload, allowed_tools, input_tokens, output_tokens
+                )
+                if decision is not None:
+                    return decision
             return AgentDecision(
                 finish=True,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
             )
-        first = raw_calls[0]
-        name = str(first.get("name", ""))
-        arguments = first.get("args", {})
-        if not isinstance(arguments, dict):
-            arguments = {}
-        if output_tokens == 0:
-            output_tokens = estimate_tokens(json.dumps(first, ensure_ascii=False, default=str))
-        if name not in allowed_tools:
+
+        # Fallback: native tool calling unavailable -> ask for JSON in text.
+        schema_text = json.dumps(tool_schemas, ensure_ascii=False, default=str)
+        fallback_system = (
+            system
+            + "\nOutils autorisés (schémas JSON) :\n"
+            + schema_text
+        )
+        invalid_reason = ""
+        for attempt in range(2):
+            extra = (
+                human
+                if attempt == 0
+                else (
+                    f"{human}\n\nLa réponse précédente était invalide : "
+                    f"{invalid_reason}\nRéponds uniquement avec un objet JSON "
+                    '{"tool_name": "nom ou null", "arguments": {}, "finish": false}.'
+                )
+            )
+            fallback_messages = [
+                {"role": "system", "content": fallback_system},
+                {"role": "user", "content": extra},
+            ]
+            try:
+                response = await self._client.complete(
+                    fallback_messages,
+                    actor_id=actor_id,
+                    response_format=None,
+                    max_tokens=self._settings.llm_max_output_tokens,
+                )
+            except LLMQuotaExceededError as exc:
+                raise AgentLLMError("Agent LLM quota exceeded") from exc
+            except LLMError as exc:
+                logger.warning(
+                    "agent_llm_failed",
+                    extra={"agent": agent.value, "error_type": type(exc).__name__},
+                )
+                raise AgentLLMError("Agent LLM unavailable") from exc
+            input_tokens += response.input_tokens
+            output_tokens += response.output_tokens
+            payload = self._validate_tool_step(response.content)
+            if payload is not None:
+                decision = self._tool_decision(
+                    payload, allowed_tools, input_tokens, output_tokens
+                )
+                if decision is not None:
+                    return decision
+            invalid_reason = response.content[:300]
+            logger.warning(
+                "agent_tool_json_invalid",
+                extra={"agent": agent.value, "attempt": attempt},
+            )
+        raise AgentLLMError("Agent LLM returned invalid tool decision")
+
+    def _validate_tool_step(self, text: str) -> ToolStepPayload | None:
+        raw = extract_json_object(text)
+        if raw is None:
+            return None
+        try:
+            decoded = json.loads(raw)
+            return ToolStepPayload.model_validate(decoded)
+        except (ValueError, TypeError):
+            return None
+
+    def _tool_decision(
+        self,
+        payload: ToolStepPayload,
+        allowed_tools: list[str],
+        input_tokens: int,
+        output_tokens: int,
+    ) -> AgentDecision | None:
+        if payload.finish or not payload.tool_name:
+            return AgentDecision(
+                finish=True,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+        if payload.tool_name not in allowed_tools:
             return AgentDecision(
                 finish=True,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
             )
         return AgentDecision(
-            tool_name=name,
-            arguments=arguments,
+            tool_name=payload.tool_name,
+            arguments=payload.arguments,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
         )
@@ -594,9 +798,9 @@ class AgentLLMError(Exception):
     """The live LLM failed and the agent must fail closed."""
 
 
-def build_brain(settings: Settings) -> AgentBrain:
+def build_brain(settings: Settings, redis: Any | None = None) -> AgentBrain:
     if settings.llm_mode == "live":
-        return LiveBrain(settings)
+        return LiveBrain(settings, redis=redis)
     return DemoBrain(latency_ms=settings.demo_llm_latency_ms)
 
 

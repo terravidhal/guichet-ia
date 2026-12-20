@@ -106,7 +106,7 @@ Redis conserve le message du job même sans worker : arq ne le retire qu'après 
 7. **Q : Comment déployer le worker ?**
    **R :** Même image que l'API, commande `python -m arq app.worker.WorkerSettings`, même configuration/secret. En compose c'est le service `worker` ; en Kubernetes c'est un Deployment séparé (`worker-deployment.yaml`, chart Helm `deployment-worker.yaml`) sans port HTTP.
 8. **Q : Quels jobs manquent encore ?**
-   **R :** L'ingestion/réindexation existe. Les jobs de rétention/archivage de l'audit (création de partitions futures, archive froide, purge tracée) sont prévus dans `docs/ECHELLE.md` § 5.1 mais pas encore livrés. Les migrations Alembic sont un Job distinct (Compose `migrate`, Kubernetes `migrate-job.yaml`), pas un job arq.
+   **R :** L'ingestion/réindexation et la rétention de l'audit existent : `audit_retention_job` est planifié en cron arq à 02 h (`WorkerSettings.cron_jobs`) et crée les partitions futures puis purge les échues avec trace et ancres. L'archivage froid externe reste à ajouter. Les migrations Alembic sont un Job distinct (Compose `migrate`, Kubernetes `migrate-job.yaml`), pas un job arq.
 
 ## Lien avec le parcours DataCamp Associate AI Engineer for Developers
 

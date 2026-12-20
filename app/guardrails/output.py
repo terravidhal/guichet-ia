@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from app.guardrails.formatting import clean_chat_answer
 from app.guardrails.input import normalize_text
 from app.guardrails.redaction import find_pii_types, redact_text
 
@@ -153,6 +154,7 @@ def evaluate_output_guardrails(
         safe_answer = f"{safe_answer} {GAMBLING_HELP_MESSAGE}".strip()
         help_appended = True
 
+    safe_answer = clean_chat_answer(safe_answer)
     return OutputGuardrailResult(
         answer=safe_answer,
         citations=cleaned_citations,

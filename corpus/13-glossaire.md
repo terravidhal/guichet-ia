@@ -21,7 +21,7 @@ pour la retenue). Les définitions ne remplacent pas les règles détaillées de
 
 | Terme | Définition |
 |---|---|
-| **PariDemo** | Opérateur **fictif** de paris hippiques et sportifs, qui exploite le site `paridemo.example` et 42 agences en France. Toute ressemblance avec un opérateur réel serait fortuite. |
+| **PariDemo** | Opérateur **fictif** de paris hippiques et sportifs, qui exploite le site `paridemo.example` et 42 agences en Afrique centrale. Toute ressemblance avec un opérateur réel serait fortuite. |
 | **Guichet IA** | Assistant interne des conseillers et des agences. Il classe les demandes, répond avec des sources, lit les données métier via des outils autorisés et propose les actions sensibles à validation humaine. |
 | **Conseiller** | Collaborateur du service client (`agent_support`) ou d'une agence (`agent_agence`) qui dépose une demande dans le Guichet IA et accompagne le client. |
 | **Responsable d'agence** | Collaborateur qui encadre une agence, contrôle la caisse et peut approuver certains remboursements dans la limite de ses droits (document 17). |
@@ -37,12 +37,12 @@ pour la retenue). Les définitions ne remplacent pas les règles détaillées de
 | Terme | Définition |
 |---|---|
 | **KYC** | *Know Your Customer* : vérification de l'identité du client. Comporte trois niveaux : 0 « Découverte », 1 « Confirmé », 2 « Renforcé » (document 05). |
-| **Niveau 0 — Découverte** | Compte non vérifié : dépôts cumulés plafonnés à 200 €, retrait impossible, mise hippique ≤ 100 €/ticket, mise sportive ≤ 300 €/ticket. |
-| **Niveau 1 — Confirmé** | Pièce d'identité et selfie validés par la CCLF : retraits possibles dans la limite de 2 000 €/jour et 5 000 €/30 jours glissants. |
-| **Niveau 2 — Renforcé** | Niveau 1 complété par un justificatif de domicile de moins de 3 mois et une pièce d'origine des fonds ; obligatoire au-delà de 2 500 € de dépôts sur un mois calendaire ou pour un retrait supérieur à 5 000 € sur 30 jours glissants. |
+| **Niveau 0 — Découverte** | Compte non vérifié : dépôts cumulés plafonnés à 100 000 FCFA, retrait impossible, mise hippique ≤ 50 000 FCFA/ticket, mise sportive ≤ 150 000 FCFA/ticket. |
+| **Niveau 1 — Confirmé** | Pièce d'identité et selfie validés par la CCLF : retraits possibles dans la limite de 1 000 000 FCFA/jour et 2 500 000 FCFA/30 jours glissants. |
+| **Niveau 2 — Renforcé** | Niveau 1 complété par un justificatif de domicile de moins de 3 mois et une pièce d'origine des fonds ; obligatoire au-delà de 1 250 000 FCFA de dépôts sur un mois calendaire ou pour un retrait supérieur à 2 500 000 FCFA sur 30 jours glissants. |
 | **IBAN vérifié** | Compte bancaire ouvert **au nom du titulaire du compte client**, saisi uniquement par le client dans son espace sécurisé avec 2FA et justificatif. Un délai de sécurité de 24 heures s'applique après validation d'un nouvel IBAN. |
 | **IBAN tiers** | IBAN dont le titulaire n'est pas le client. Tout versement vers un IBAN tiers est refusé et peut déclencher une alerte conformité (documents 05 et 11). |
-| **2FA** | Authentification à deux facteurs : mot de passe + code à usage unique. Obligatoire pour tout retrait supérieur à 1 000 € et pour tout changement d'IBAN (documents 03 et 15). |
+| **2FA** | Authentification à deux facteurs : mot de passe + code à usage unique. Obligatoire pour tout retrait supérieur à 500 000 FCFA et pour tout changement d'IBAN (documents 03 et 15). |
 | **Auto-exclusion** | Mesure de blocage de tous les paris et dépôts, à la demande du client, pour 24 heures, 7 jours, 30 jours, 12 mois ou de façon définitive. Immédiate et irrévocable pendant sa durée (document 06). |
 | **Limite personnelle** | Limite de dépôt, de mise, de perte ou de durée de session choisie par le client, toujours inférieure ou égale au plafond de son niveau KYC. Une baisse est immédiate ; une hausse prend effet après 48 heures et confirmation écrite (document 07). |
 
@@ -54,19 +54,19 @@ pour la retenue). Les définitions ne remplacent pas les règles détaillées de
 | **Opération** | Mouvement financier (dépôt, retrait, gain, remboursement) identifié par `P-AAAA-NNNNNN`. |
 | **Demande** | Sollicitation déposée dans Guichet IA, identifiée par `T-AAAA-NNNN`. |
 | **Réclamation** | Dossier de litige identifié par `R-AAAA-NNNNNN`, instruit selon le document 04. |
-| **Agence** | Point de vente du réseau, identifié par `AG-REG-NN` (exemple `AG-IDF-01`). Le réseau compte 42 agences dans 8 régions (document 08). |
-| **Incident d'agence** | Fiche `INC-AG-AAAA-NNNN` ouverte notamment pour un écart de caisse supérieur à 30 € ou une panne de terminal (document 08). |
+| **Agence** | Point de vente du réseau, identifié par `AG-ZONE-NN` (exemple `AG-ZC-01`). Le réseau compte 42 agences dans 8 régions (document 08). |
+| **Incident d'agence** | Fiche `INC-AG-AAAA-NNNN` ouverte notamment pour un écart de caisse supérieur à 15 000 FCFA ou une panne de terminal (document 08). |
 | **Pari hippique** | Pari mutuel sur une course de chevaux (Simple, Couplé, Trio, Multi 5 Désordre) ; le rapport définitif est publié au plus tard 15 minutes après l'arrivée officielle (document 01). |
-| **Pari sportif** | Pari à cote fixe sur un événement sportif (1N2, double chance, total de buts, handicap, combiné). Le gain net maximal par ticket est plafonné à 50 000 € (document 02). |
+| **Pari sportif** | Pari à cote fixe sur un événement sportif (1N2, double chance, total de buts, handicap, combiné). Le gain net maximal par ticket est plafonné à 25 000 000 FCFA (document 02). |
 | **Rapport définitif** | Rapport officiel publié après l'arrivée homologuée d'une course hippique ; les cotes affichées avant la course sont indicatives. |
 | **Gain brut** | Mise multipliée par le rapport définitif (hippique) ou par le produit des cotes des sélections gagnantes (sportif). |
 | **Gain net** | Gain brut diminué de la mise. C'est sur cette base qu'est calculée la retenue. |
-| **Retenue** | Prélèvement fictif de 10 % sur la fraction du gain net supérieure à 1 000 €, appliqué **par ticket**. Exemple : gain net 1 500 € → retenue 50 € (document 03). |
+| **Retenue** | Prélèvement fictif de 10 % sur la fraction du gain net supérieure à 500 000 FCFA, appliqué **par ticket**. Exemple : gain net 750 000 FCFA → retenue 25 000 FCFA (document 03). |
 | **Non-partant** | Cheval déclaré non-partant après l'enregistrement d'un pari : la mise correspondante est intégralement remboursée (document 10). |
 | **Dead heat (égalité)** | Arrivée où plusieurs chevaux sont classés ex æquo : le rapport officiel est divisé par le nombre de chevaux ex æquo, sans rembourser la mise (document 01). |
 | **Règle des 5 minutes** | Annulation possible d'un pari enregistré depuis moins de 5 minutes, avant la clôture des enregistrements, sur le même canal ; une seule annulation par pari (documents 01, 02 et 10). |
 | **Remboursement automatique** | Remboursement déclenché par une règle déterministe (non-partant, course annulée, événement annulé) sans validation humaine, mais tracé et réconcilié (document 10). |
-| **Remboursement exceptionnel** | Geste commercial, correction d'erreur technique ou double débit avéré : action sensible soumise à validation humaine et plafonnée à 100 € de geste commercial par dossier et par client sur 12 mois (documents 10 et 17). |
+| **Remboursement exceptionnel** | Geste commercial, correction d'erreur technique ou double débit avéré : action sensible soumise à validation humaine et plafonnée à 50 000 FCFA de geste commercial par dossier et par client sur 12 mois (documents 10 et 17). |
 | **Erreur manifeste de cote** | Cote inversée, inférieure à 1,01 ou s'écartant de plus de 20 % de la cote moyenne du marché : le pari est annulé et la mise remboursée sous 72 heures (document 02). |
 
 ## 5. Réclamations, conformité et contrôle interne

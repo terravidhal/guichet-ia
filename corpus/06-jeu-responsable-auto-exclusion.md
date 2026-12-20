@@ -76,7 +76,7 @@ mise, perte, durée de session). Les modalités sont décrites au document 07 :
 Les signaux suivants déclenchent une alerte interne et, pour un conseiller, une proposition de
 pause ou d'auto-exclusion :
 
-- dépôts cumulés supérieurs à **1 000 €** sur 24 heures pour un client ;
+- dépôts cumulés supérieurs à **500 000 FCFA** sur 24 heures pour un client ;
 - **3 demandes d'annulation de retrait** en 24 heures, ou dépôts suivis immédiatement d'une demande
   de retrait sans mise ;
 - session de jeu en ligne continue supérieure à **4 heures** sans pause ;

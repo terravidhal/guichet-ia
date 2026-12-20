@@ -1,0 +1,25 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: guichet-ia
+  namespace: guichet-ia
+  labels:
+    app.kubernetes.io/name: guichet-ia
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - guichet-ia
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: guichet-ia
+  endpoints:
+    - port: http
+      path: /metrics
+      scheme: http
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: guichet-ia-secrets
+          key: METRICS_TOKEN

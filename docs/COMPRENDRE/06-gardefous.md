@@ -99,7 +99,7 @@ Sortie :
   .venv/bin/python - <<'PY'
   from app.guardrails.output import evaluate_output_guardrails, FAIL_CLOSED_ANSWER
   ok = evaluate_output_guardrails(
-      answer="D'après le corpus : retenue de 50 € [03-paiement-gains-et-delais § Retenue].",
+      answer="D'après le corpus : retenue de 25 000 FCFA [03-paiement-gains-et-delais § Retenue].",
       citations=["[03-paiement-gains-et-delais § Retenue]"],
       sources=[{"citation": "[03-paiement-gains-et-delais § Retenue]"}],
       gambling_support=False,

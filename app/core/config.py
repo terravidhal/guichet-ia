@@ -6,7 +6,7 @@ import os
 from functools import lru_cache
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILES: tuple[str, ...] = (os.getenv("ENV_FILE", ".env.dev"), ".env")
@@ -67,19 +67,19 @@ class Settings(BaseSettings):
     retrieval_rrf_k: int = 60
     retrieval_cache_ttl_seconds: int = 300
 
-    llm_base_url: str = "https://api.example.invalid/v1"
+    llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_api_key: SecretStr = SecretStr("")
-    llm_model: str = "demo-model"
-    llm_timeout_seconds: float = 20.0
+    llm_model: str = "nvidia/nemotron-3.5-lightning:free"
+    llm_timeout_seconds: float = 40.0
     llm_max_retries: int = 2
     llm_backoff_base_seconds: float = 0.5
     llm_backoff_max_seconds: float = 4.0
-    llm_max_output_tokens: int = 1200
-    llm_requests_per_day_per_employee: int = 200
-    llm_requests_per_day_per_agency: int = 1000
-    llm_fallback_base_url: str = "https://fallback.example.invalid/v1"
+    llm_max_output_tokens: int = Field(default=1200, ge=800)
+    llm_daily_quota: int = Field(default=200, ge=1)
+    llm_user_daily_quota: int = Field(default=50, ge=1)
+    llm_fallback_base_url: str = ""
     llm_fallback_api_key: SecretStr = SecretStr("")
-    llm_fallback_model: str = "demo-fallback-model"
+    llm_fallback_model: str = "nvidia/nemotron-3.5-super-vl:free"
     llm_circuit_failure_threshold: int = 5
     llm_circuit_recovery_seconds: int = 30
     llm_circuit_half_open_max_calls: int = 1
@@ -106,7 +106,8 @@ class Settings(BaseSettings):
     agent_history_limit: int = 10
     agent_request_timeout_seconds: float = 60.0
 
-    audit_retention_days: int = 1826
+    audit_retention_days: int = Field(default=1826, ge=1)
+    audit_partition_months_ahead: int = Field(default=2, ge=0, le=24)
     audit_archive_enabled: bool = False
     audit_archive_path: str = ""
 
@@ -117,8 +118,13 @@ class Settings(BaseSettings):
     otel_exporter_otlp_insecure: bool = True
     metrics_enabled: bool = True
     metrics_path: str = "/metrics"
+    metrics_token: SecretStr = SecretStr("")
+    metrics_allowed_networks: str = (
+        "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    )
 
     console_enabled: bool = True
+    public_demo: bool = True
     seed_on_startup: bool = False
 
     seed_agent_email: str = "agent@paridemo.test"

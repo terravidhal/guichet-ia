@@ -9,7 +9,7 @@
 2. `deploy/helm/guichet-ia/` fournit le même ensemble sous forme de chart paramétrable : `values.yaml` pour le développement (1 réplica API, HPA/PDB/Ingress désactivés) et `values-prod.yaml` pour la production (3 réplicas API, HPA 3→20, PDB `minAvailable: 2`, anti-affinité requise, Ingress TLS).
 3. Les Deployments utilisent une stratégie `RollingUpdate` avec `maxUnavailable: 0`, des sondes `startupProbe`/`livenessProbe` sur `/health/live` et `readinessProbe` sur `/health/ready`, un `preStop` de 5 s et `terminationGracePeriodSeconds` (30 s API, 60 s worker).
 4. La sécurité pod est alignée `restricted` : non root (uid/gid 10001), `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false` ; la ConfigMap ne contient aucun secret, le Secret est créé à part (External Secrets/Sealed Secrets).
-5. Le modèle d'embeddings vit sur un PVC `ReadWriteMany` (`/models/fastembed`) : un `initContainer` le remplit si vide, l'API/le worker le montent en lecture seule ; le HPA ne scale que l'API sur CPU (65–70 %) et mémoire (75–80 %). Limites : le chart n'a pas été rendu avec `helm` ni installé (binaire et cluster absents) ; pas de NetworkPolicy/ServiceMonitor ni de scaling KEDA sur la file `arq` dans les manifests.
+5. Le modèle d'embeddings vit sur un PVC `ReadWriteMany` (`/models/fastembed`) : un `initContainer` le remplit si vide, l'API/le worker le montent en lecture seule ; le HPA ne scale que l'API sur CPU (65–70 %) et mémoire (75–80 %). Le chart et les manifests incluent une **NetworkPolicy** (ingress limité à `ingress-nginx`, au namespace `monitoring` et aux sondes du namespace) et un **ServiceMonitor** Prometheus sur `/metrics` ; l'Ingress refuse `/metrics`. Limites : le chart n'a pas été rendu avec `helm` ni installé (binaire et cluster absents) ; pas de scaling KEDA sur la file `arq`.
 
 ## Schéma
 
@@ -115,7 +115,7 @@ Chart Helm (`deploy/helm/guichet-ia/`) :
 7. **Q : Pourquoi un PDB et une anti-affinité ?**
    **R :** Le PDB (`minAvailable: 2`) empêche les évictions volontaires (drain de nœud, mise à jour) de retirer trop de pods à la fois. L'anti-affinité requise en prod évite que tous les pods API se retrouvent sur le même nœud, ce qui les ferait tomber ensemble.
 8. **Q : Où sont les secrets dans ce déploiement ?**
-   **R :** Dans un Kubernetes Secret `guichet-ia-secrets` créé hors chart (External Secrets/Sealed Secrets), injecté par `envFrom.secretRef` dans les Deployments et le Job. La ConfigMap ne contient que du non-sensible ; `deploy/k8s/secret.example.yaml` ne contient que des `REPLACE_ME`. Limite : aucune NetworkPolicy n'est encore livrée pour restreindre l'accès à `/metrics` et aux bases ; c'est à ajouter avant production.
+   **R :** Dans un Kubernetes Secret `guichet-ia-secrets` créé hors chart (External Secrets/Sealed Secrets), injecté par `envFrom.secretRef` dans les Deployments et le Job. La ConfigMap ne contient que du non-sensible ; `deploy/k8s/secret.example.yaml` ne contient que des `REPLACE_ME`. La NetworkPolicy restreint les sources d'ingress (Ingress public et namespace `monitoring`), l'Ingress bloque `/metrics` et le ServiceMonitor scrape `/metrics` avec le jeton `METRICS_TOKEN`.
 
 ## Lien avec le parcours DataCamp Associate AI Engineer for Developers
 

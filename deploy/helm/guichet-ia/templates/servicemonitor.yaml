@@ -1,0 +1,27 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "guichet-ia.fullname" . }}
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "guichet-ia.labels" . | nindent 4 }}
+    {{- toYaml .Values.serviceMonitor.labels | nindent 4 }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.namespace.name }}
+  selector:
+    matchLabels:
+      {{- include "guichet-ia.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      scheme: http
+      interval: {{ .Values.serviceMonitor.interval }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ .Values.secret.existingSecret }}
+          key: METRICS_TOKEN
+{{- end }}

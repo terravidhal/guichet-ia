@@ -39,6 +39,8 @@ ingress:
   host: guichet-ia.example.invalid
   tlsSecretName: guichet-ia-tls
   annotations:
+    nginx.ingress.kubernetes.io/server-snippet: |
+      location = /metrics { deny all; return 403; }
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/proxy-body-size: "1m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "65"
@@ -59,6 +61,20 @@ hpa:
 podDisruptionBudget:
   enabled: true
   minAvailable: 2
+
+networkPolicy:
+  enabled: true
+  apiPort: 8000
+  ingressNamespaces:
+    - ingress-nginx
+  monitoringNamespaces:
+    - monitoring
+
+serviceMonitor:
+  enabled: true
+  interval: 30s
+  labels:
+    release: monitoring
 
 migrate:
   enabled: true
@@ -83,3 +99,4 @@ config:
   OTEL_ENABLED: "true"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4317"
   CONSOLE_ENABLED: "true"
+  PUBLIC_DEMO: "true"

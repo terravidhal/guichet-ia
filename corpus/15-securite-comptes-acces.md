@@ -43,7 +43,7 @@ un cryptogramme ou un mot de passe de messagerie. Un conseiller légitime n'a ja
 La double authentification par **code à usage unique** (mot de passe + code, SMS ou application
 d'authentification) est obligatoire pour :
 
-- tout **retrait supérieur à 1 000 €** (document 03) ;
+- tout **retrait supérieur à 500 000 FCFA** (document 03) ;
 - toute demande de **changement d'IBAN**, à laquelle s'ajoutent le dépôt d'un justificatif de
   moins de 3 mois au nom du titulaire et un délai de sécurité de **24 heures** avant tout retrait
   vers le nouvel IBAN (documents 05 et 11) ;
@@ -106,7 +106,7 @@ Règles structurantes :
   d'agence ou d'un agent IA ;
 - une même personne ne peut jamais créer une proposition et l'approuver ; la règle des
   **4 yeux** exige un approbateur différent du demandeur, et la double validation au-delà de
-  1 500 € exige deux employés distincts (document 17) ;
+  750 000 FCFA exige deux employés distincts (document 17) ;
 - un employé ne peut pas parier dans son agence d'affectation ni utiliser ses accès pour un
   tiers ; tout manquement est signalé à la CCLF (document 08) ;
 - les comptes de service (workers, migration, supervision) disposent de droits restreints, de

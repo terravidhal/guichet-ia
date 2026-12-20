@@ -115,6 +115,8 @@ def test_kubernetes_manifests_have_probes_scaling_and_security() -> None:
         "Ingress",
         "HorizontalPodAutoscaler",
         "Job",
+        "NetworkPolicy",
+        "ServiceMonitor",
     } <= kinds
 
     api = _find(resources, "Deployment", "guichet-ia")
@@ -144,7 +146,35 @@ def test_kubernetes_manifests_have_probes_scaling_and_security() -> None:
     assert _as_dict(service["spec"])["type"] == "ClusterIP"
     assert _as_dict(service["spec"])["sessionAffinity"] == "None"
 
+    network_policy = _find(resources, "NetworkPolicy", "guichet-ia")
+    policy_spec = _as_dict(network_policy["spec"])
+    assert "Ingress" in _as_list(policy_spec["policyTypes"])
+    assert "Egress" in _as_list(policy_spec["policyTypes"])
+    policy_ingress = _as_dict(_as_list(policy_spec["ingress"])[0])
+    policy_sources = [_as_dict(item) for item in _as_list(policy_ingress["from"])]
+    namespaces = {
+        str(_as_dict(_as_dict(item["namespaceSelector"])["matchLabels"])[
+            "kubernetes.io/metadata.name"
+        ])
+        for item in policy_sources
+        if "namespaceSelector" in item
+    }
+    assert {"ingress-nginx", "monitoring"} <= namespaces
+
+    service_monitor = _find(resources, "ServiceMonitor", "guichet-ia")
+    assert service_monitor["apiVersion"] == "monitoring.coreos.com/v1"
+    monitor_spec = _as_dict(service_monitor["spec"])
+    monitor_endpoint = _as_dict(_as_list(monitor_spec["endpoints"])[0])
+    assert monitor_endpoint["path"] == "/metrics"
+    credentials = _as_dict(_as_dict(monitor_endpoint["authorization"])["credentials"])
+    assert credentials["name"] == "guichet-ia-secrets"
+    assert credentials["key"] == "METRICS_TOKEN"
+
     ingress = _find(resources, "Ingress", "guichet-ia")
+    ingress_annotations = _as_dict(ingress["metadata"]["annotations"])
+    assert "location = /metrics" in str(
+        ingress_annotations["nginx.ingress.kubernetes.io/server-snippet"]
+    )
     ingress_spec = _as_dict(ingress["spec"])
     assert _as_list(ingress_spec["tls"])
     rule = _as_dict(_as_list(ingress_spec["rules"])[0])
@@ -185,7 +215,9 @@ def test_kubernetes_manifests_have_probes_scaling_and_security() -> None:
     assert "python -m app.rag.ingest" in job_command
 
     kustomization = _load_yaml(DEPLOY_DIR / "kustomization.yaml")
-    assert "secret.example.yaml" not in _as_list(kustomization["resources"])
+    kustomize_resources = _as_list(kustomization["resources"])
+    assert "secret.example.yaml" not in kustomize_resources
+    assert {"networkpolicy.yaml", "servicemonitor.yaml"} <= set(kustomize_resources)
 
 
 def test_github_workflow_runs_quality_services_and_image_build() -> None:

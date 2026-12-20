@@ -70,7 +70,7 @@ Lecture :
 - **Sans trigger append-only** : un bug applicatif ou un compte compromis pourrait `UPDATE`/`DELETE` des preuves.
 - **Sans partitionnement** : la table deviendrait des dizaines de millions de lignes et toute purge/rétention serait coûteuse et verrouillante.
 - **Sans `trace_id` partagé** : impossible de relier un log, un span, une réponse API et une suite d'événements d'audit pour la même demande.
-- **Sans rétention définie** : la conservation des pièces KYC (document 14) serait incohérente ou le stockage grossirait sans fin. À noter : la valeur `1826` jours est configurée, mais le job planifié de création de partitions futures, d'archivage froid et de purge tracée n'est pas encore livré (limite signalée dans `SUIVI.md`).
+- **Sans rétention définie** : la conservation des pièces KYC (document 14) serait incohérente ou le stockage grossirait sans fin. Le job planifié de création de partitions futures et de purge tracée est livré (`app/audit/retention.py`, cron arq 02 h) avec événement `audit.retention_purged` et ancres `audit_chain_anchors` ; l'archivage froid externe reste à brancher.
 
 ## Deux exercices pratiques
 
@@ -151,7 +151,7 @@ Le trigger `audit_events_append_only()` est défini `BEFORE UPDATE OR DELETE ON 
 7. **Q : Qu'est-ce qui empêche un employé de supprimer ses traces ?**
    **R :** Aucun outil ni endpoint ne permet de modifier l'audit ; le trigger PostgreSQL bloque `UPDATE`/`DELETE` ; l'API n'expose que la lecture ; le rôle applicatif ne devrait avoir que `INSERT`/`SELECT` en production (principe indiqué dans l'ADR-012). Toute suppression passerait par une opération DBA tracée hors application.
 8. **Q : Comment est gérée la rétention de 5 ans ?**
-   **R :** `AUDIT_RETENTION_DAYS=1826` est la valeur par défaut et les partitions mensuelles sont en place. En revanche, le job de création de partitions futures, d'archivage froid et de purge tracée n'est pas encore livré : c'est un plan documenté dans `docs/ECHELLE.md` § 5.1, à implémenter côté worker/exploitation.
+   **R :** `AUDIT_RETENTION_DAYS=1826` est la valeur par défaut. Un job arq quotidien (`audit_retention_job`, 02 h) crée les partitions mensuelles futures et purge celles dont la fin dépasse la rétention ; chaque purge écrit `audit.retention_purged` et met à jour les ancres par chaîne pour que la vérification reste valide. L'archivage froid externe n'est pas encore implémenté.
 
 ## Lien avec le parcours DataCamp Associate AI Engineer for Developers
 

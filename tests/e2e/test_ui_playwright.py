@@ -209,6 +209,16 @@ def test_web_console_playwright_flow_and_captures(
             login_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(login_page)
             _screenshot(login_page, "login-390.png")
+            login_page.set_viewport_size({"width": 1440, "height": 900})
+            login_page.goto(f"{e2e_base_url}/a-propos")
+            expect(
+                login_page.get_by_role("heading", name="Guichet IA en six lignes")
+            ).to_be_visible()
+            expect(login_page.locator(".schema-flow")).to_be_visible()
+            _screenshot(login_page, "about-1440.png")
+            login_page.set_viewport_size({"width": 390, "height": 844})
+            _assert_no_horizontal_overflow(login_page)
+            _screenshot(login_page, "about-390.png")
             anonymous_context.close()
 
             agent_context: BrowserContext = browser.new_context(
@@ -268,8 +278,8 @@ def test_web_console_playwright_flow_and_captures(
             page.get_by_role("button", name="Nouvelle conversation").click()
             page.get_by_label("N° de ticket (optionnel)").fill("T-2026-0046")
             page.get_by_label("Message destiné au guichet").fill(
-                "Le client C-000105 a présenté son ticket de 50 € dont le cheval "
-                "est non-partant. Peut-on rembourser les 50 € ?"
+                "Le client C-000105 a présenté son ticket de 25 000 FCFA dont le cheval "
+                "est non-partant. Peut-on rembourser les 25 000 FCFA ?"
             )
             page.get_by_role("button", name="Envoyer la demande").click()
             approval_card = page.locator(".message-assistant:not(.message-pending)").last
@@ -310,7 +320,7 @@ def test_web_console_playwright_flow_and_captures(
                 supervisor_page.get_by_role("heading", name="File des approbations")
             ).to_be_visible()
             pending_card = supervisor_page.locator(
-                "article.approval-card", has_text="Remboursement de 50,00 €"
+                "article.approval-card", has_text="Remboursement de 25 000 FCFA"
             )
             expect(pending_card).to_have_count(1)
             expect(pending_card).to_contain_text("agent@paridemo.test")
@@ -358,6 +368,8 @@ def test_web_console_playwright_flow_and_captures(
         "approvals-390.png",
         "trace-1440.png",
         "trace-390.png",
+        "about-1440.png",
+        "about-390.png",
     }
     present = {path.name for path in CAPTURES_DIR.glob("*.png")}
     assert expected_captures.issubset(present)

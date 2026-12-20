@@ -29,7 +29,7 @@ from app.db.session import create_db_engine, create_session_factory
 from app.rag.cache import RagAnswerCache
 from app.rag.embeddings import LocalEmbedder
 from app.rag.service import RagService
-from app.web.routes import STATIC_DIR, root_router
+from app.web.routes import STATIC_DIR, public_router, root_router
 from app.web.routes import router as web_router
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -68,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             session_factory,
             embedder,
             RagAnswerCache(redis_client, app_settings),
+            redis=redis_client,
         )
         app.state.engine = engine
         app.state.session_factory = session_factory
@@ -84,7 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rag_service=rag_service,
             registry=registry,
             approvals=approval_service,
-            brain=build_brain(app_settings),
+            brain=build_brain(app_settings, redis_client),
         )
         graph = build_agent_graph(deps, checkpointer.saver)
         app.state.registry = registry
@@ -120,14 +121,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(approvals.router)
     app.include_router(audit.router)
+    app.include_router(public_router)
+    app.mount(
+        "/ui/static",
+        StaticFiles(directory=str(STATIC_DIR)),
+        name="web_static",
+    )
     if app_settings.console_enabled:
         app.include_router(root_router)
         app.include_router(web_router)
-        app.mount(
-            "/ui/static",
-            StaticFiles(directory=str(STATIC_DIR)),
-            name="web_static",
-        )
     app.add_api_route(
         app_settings.metrics_path,
         health.metrics_endpoint,

@@ -991,3 +991,96 @@
   (validation statique) ; pas de streaming SSE ; pas de NetworkPolicy/ServiceMonitor ; pas de
   jeton de rafraîchissement ; garde-fous à base de règles ; mesures de charge en mode demo sur
   machine partagée.
+
+## 20 décembre 2026 — Étape finitions : FCFA, rendu sûr, LLM réel, rétention audit, métriques et démo publique
+
+### Fait
+
+- **Monnaie et géographie fictives** : PariDemo est un opérateur fictif d'Afrique centrale ;
+  tous les montants du corpus, des seeds, des exemples, des tests, des évaluations, du harnais de
+  charge et de l'interface sont en FCFA (format `25 000 FCFA`). Les anciennes valeurs en euros
+  ont été multipliées par 500 et arrondies à des montants lisibles (`50 €` → `25 000 FCFA`,
+  `1 500 €` → `750 000 FCFA`, `999 €` → `500 000 FCFA`). Les montants stockés restent en
+  centimes de FCFA (`amount_cents = FCFA × 100`). Devise `XAF`, moyen de paiement
+  `bank_transfer` (migration `0009_fcfa_and_audit_anchors`). Les villes, régions, pays et
+  références européennes ont été remplacés par des zones et agences fictives (`AG-ZC-01`,
+  `AG-ZN-01`, …) ; les horaires sont en « heure locale » (UTC+1 fixe sans nom de ville).
+  Corpus ré-ingéré (17 documents, 169 chunks) et évaluations relancées.
+- **Rendu sûr des réponses** : `app/guardrails/formatting.py:clean_chat_answer()` retire le
+  gras Markdown `**` et transforme les tableaux en `|` en listes lisibles ; le générateur démo
+  ne recopie plus de lignes de tableau brutes. Côté interface, `app/web/static/app.js` rend
+  paragraphes, listes, tableaux, gras et citations uniquement avec `document.createElement` et
+  `textContent` (aucun `innerHTML`, donc pas de XSS). Les réponses API ne contiennent plus de
+  `**` ni de `|`.
+- **Client LLM réel et résilient** (`app/core/llm_client.py`, `app/agents/llm.py`,
+  `app/rag/generator.py`) :
+  - appels compatibles OpenAI vers OpenRouter ; défauts : base `https://openrouter.ai/api/v1`,
+    modèle principal `nvidia/nemotron-3.5-lightning:free`, secours
+    `nvidia/nemotron-3.5-super-vl:free` ; le secours reprend la base et la clé du principal si
+    `LLM_FALLBACK_BASE_URL` / `LLM_FALLBACK_API_KEY` sont vides ;
+  - au moins 800 jetons de sortie (défaut `LLM_MAX_OUTPUT_TOKENS=1200`, validation `ge=800`),
+    raisonnement retiré du contenu, contenu vide traité comme erreur temporaire ;
+  - nouvelles tentatives sur 429/5xx/timeouts avec backoff exponentiel et jitter, pas de retry
+    sur les autres 4xx, bascule vers le fournisseur de secours ;
+  - quotas journaliers globaux et par utilisateur dans Redis (`LLM_DAILY_QUOTA`,
+    `LLM_USER_DAILY_QUOTA`), dépassement = échec fermé (`AgentLLMError` ou `503`) ;
+  - `LiveBrain` tente le mode JSON natif puis les outils natifs ; en repli il demande un JSON
+    dans le texte, le valide avec Pydantic (`RoutePayload`, `ToolStepPayload`) et refait une
+    tentative si invalide ; le disjoncteur partagé Redis reste un complément non câblé.
+  - tests avec faux transports et faux clients uniquement, aucun appel réseau ni clé.
+- **Rétention planifiée de l'audit** (`app/audit/retention.py`, `app/worker.py`) :
+  `ensure_future_audit_partitions()` crée les partitions mensuelles futures de façon idempotente ;
+  `purge_expired_audit_partitions()` fait un dry-run ou supprime les partitions plus vieilles que
+  `AUDIT_RETENTION_DAYS`, en écrivant `audit.retention_purged` et des ancres par chaîne
+  (`audit_chain_anchors`, migration `0009`) pour que `verify_audit_chain()` reste vrai. Le worker
+  `arq` planifie `audit_retention_job` chaque jour à 02 h (`WorkerSettings.cron_jobs`).
+- **Métriques protégées** : `/metrics` exige `METRICS_TOKEN` s'il est défini (en-tête
+  `Authorization: Bearer` ou `X-Metrics-Token`), sinon n'accepte qu'un appel direct depuis
+  `METRICS_ALLOWED_NETWORKS` sans en-tête de proxy ; l'Ingress refuse `/metrics`. NetworkPolicy
+  et ServiceMonitor ajoutés dans `deploy/k8s/` et le chart Helm (`serviceMonitor` activé en
+  production). ConfigMap/values mis à jour (nouvelles variables, valeurs OpenRouter).
+- **Démo publique** : la page de connexion affiche les trois comptes (agent, superviseur,
+  admin) et leurs mots de passe de démonstration quand `PUBLIC_DEMO=true` ; le tableau de bord
+  affiche à l'admin le bouton « Remettre la démo à zéro » (`POST /ui/admin/reset-demo`, CSRF,
+  scope `admin`), qui vide l'activité, recharge le seed, réinitialise séquences et têtes d'audit
+  et écrit `demo.reset`. `/a-propos` est une page publique sans connexion (six lignes, schéma du
+  parcours, lien vers le dépôt GitHub).
+- **Captures** : test E2E Playwright relancé ; captures 1440 et 390 refaites pour connexion,
+  guichet, tableau de bord, approbations, trace, plus `about-1440.png` et `about-390.png`.
+- **Documentation** : README, BILAN-GUICHET, DECISIONS (ADR-027), ECHELLE, DEMO-5-MIN,
+  QUESTIONS-PIEGES et chapitres COMPRENDRE concernés mis à jour (FCFA, nouvelles limites,
+  fonctionnalités livrées).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 600 .venv/bin/pytest -q` → **120 passed, 1 skipped** (E2E ignoré sans `RUN_E2E=1`,
+  base de test dédiée, réseau sortant bloqué, aucun appel LLM réel).
+- `timeout 300 env RUN_E2E=1 .venv/bin/pytest tests/e2e -m e2e -x -q` → **1 passed** ; captures
+  régénérées (vérifiées : 1440 px et 390 px de large).
+- `alembic upgrade head` sur la base de développement → `0009_fcfa_and_audit_anchors` ;
+  `python -m app.db.seed` → 8 agences, 3 employés, 10 clients, 10 tickets, 19 paiements en FCFA ;
+  `python -m app.rag.ingest --force` → 17 documents, 169 chunks.
+- `python -m app.eval` → 50 questions, Hit@3 1,00, MRR 0,8413, refus hors corpus 1,00, 0 échec.
+- `python -m evals.run_eval` → 47 cas, routage 100 %, rappel@5 100 %, refus 100 %, injections
+  bloquées 100 % (13/13), rapport `evals/RESULTATS.md` régénéré.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code, les tests,
+  les images ou les logs.
+
+### Limites, raccourcis et points à connaître
+
+- **Mode live non validé avec une vraie clé** : le client OpenRouter/OpenAI-compatible, les 429,
+  le secours, les quotas, le raisonnement retiré et le repli JSON texte sont couverts par de faux
+  transports et de faux clients. Le disjoncteur Redis reste non câblé.
+- **Archivage froid externe** : la purge planifiée et tracée est livrée ; l'export préalable vers
+  un stockage à écriture unique (`AUDIT_ARCHIVE_ENABLED`, `AUDIT_ARCHIVE_PATH`) n'est pas encore
+  implémenté.
+- **Docker/Kubernetes/Helm non exécutés ici** : pas de Docker ni de binaire `helm` ; NetworkPolicy,
+  ServiceMonitor, Ingress qui refuse `/metrics` et valeurs sont validés statiquement par les tests.
+- **Démo publique** : avec `PUBLIC_DEMO=true`, les identifiants de démonstration sont visibles
+  sur `/ui/login` ; c'est voulu pour la vitrine, à passer à `false` et à remplacer pour un vrai
+  déploiement.
+- **Mesures de charge** : les résultats Locust versionnés sont ceux de l'étape précédente (mode
+  démo, latence simulée, machine partagée) ; le harnais a été converti en FCFA mais non relancé.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

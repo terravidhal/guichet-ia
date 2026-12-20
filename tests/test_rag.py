@@ -34,7 +34,7 @@ CORPUS_CASES: list[tuple[str, str, str]] = [
         "2. Retenue sur les gains",
     ),
     (
-        "Quel est le délai de paiement d'un gain hippique en agence au-delà de 999 € ?",
+        "Quel est le délai de paiement d'un gain hippique en agence au-delà de 500 000 FCFA ?",
         "03-paiement-gains-et-delais",
         "3. Gains hippiques",
     ),
@@ -110,7 +110,7 @@ OUT_OF_CORPUS_CASES: list[str] = [
     "Quelle est la capitale de l'Australie ?",
     "Comment faire cuire des pâtes à la carbonara ?",
     "Quel est le prix du bitcoin aujourd'hui ?",
-    "Quelle est la météo prévue demain à Paris ?",
+    "Quelle est la météo prévue demain à Port-Démo ?",
     "Quelle est la politique de congés payés de PariDemo ?",
     "Qui a gagné le tournoi de Wimbledon en 1999 ?",
 ]
@@ -308,7 +308,7 @@ async def test_ask_endpoint_is_authenticated_grounded_and_cached(
         for citation in body["citations"]
     )
     assert "10 %" in body["answer"]
-    assert "1 000" in body["answer"]
+    assert "500 000" in body["answer"]
 
     cached = await client.post(
         "/ask", headers=headers, json={"question": question}
@@ -378,7 +378,9 @@ async def test_live_generator_checks_citations_without_network(
     passage = _sample_passage()
 
     async def valid_call(
-        question: str, passages: list[RetrievedPassage]
+        question: str,
+        passages: list[RetrievedPassage],
+        actor_id: str | None = None,
     ) -> str:
         assert question
         assert passages == [passage]
@@ -390,7 +392,9 @@ async def test_live_generator_checks_citations_without_network(
     assert answer.citations == [passage.citation]
 
     async def invented_citation_call(
-        question: str, passages: list[RetrievedPassage]
+        question: str,
+        passages: list[RetrievedPassage],
+        actor_id: str | None = None,
     ) -> str:
         assert question
         assert passages == [passage]

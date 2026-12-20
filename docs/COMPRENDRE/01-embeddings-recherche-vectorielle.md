@@ -65,7 +65,7 @@ Déduplication par (document_id, section_path) -> top_k = 6 passages avec citati
 
 - **Sans embeddings** : la recherche ne reposerait que sur les mots exacts ; « Quand reçoit-on son argent ? » ne retrouverait pas « délai de paiement des gains ».
 - **Sans recherche lexicale** : les montants, références (`T-2026-0046`), dates et seuils exacts seraient moins fiables, car un vecteur lisse les chiffres.
-- **Sans fusion RRF ni seuils** : un passage moyennement proche sur un mot commun (« Paris » vs « paris sportifs ») pourrait être retenu et le refus hors corpus deviendrait aléatoire.
+- **Sans fusion RRF ni seuils** : un passage moyennement proche sur un mot commun (« météo » vs « paris sportifs ») pourrait être retenu et le refus hors corpus deviendrait aléatoire.
 - **Sans index HNSW/GIN** : chaque recherche ferait un scan complet de `chunks`, acceptable sur 169 chunks, inacceptable à des millions.
 - **Sans versionnement des documents** : réindexer écraserait l'ancien règlement pendant qu'une recherche concurrente le lit ; on pourrait citer une version périmée.
 - **Sans cache local du modèle** : chaque démarrage d'instance téléchargerait le modèle ONNX, lent et dépendant du réseau.

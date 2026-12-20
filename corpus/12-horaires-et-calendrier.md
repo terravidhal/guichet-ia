@@ -21,8 +21,8 @@ Horaires standard des 42 agences du réseau :
 | Dimanche | 10 h 00 – 19 h 00 |
 
 **Agences à horaires prolongés (8 agences)** : le vendredi et le samedi, ces agences restent
-ouvertes jusqu'à **22 h 00**. Exemples : AG-IDF-01, AG-ARA-02, AG-OCC-01, AG-NA-01, AG-HDF-01,
-AG-GE-01, AG-PACA-01, AG-BRE-01. La liste actualisée est affichée dans chaque agence et sur
+ouvertes jusqu'à **22 h 00**. Exemples : AG-ZC-01, AG-ZN-02, AG-ZL-01, AG-ZS-01, AG-ZO-01,
+AG-ZE-01, AG-ZV-01, AG-ZH-01. La liste actualisée est affichée dans chaque agence et sur
 paridemo.example.
 
 Fermetures annuelles : **1er janvier, 1er mai et 25 décembre**. Toute fermeture exceptionnelle
@@ -35,7 +35,7 @@ dimanches et jours fériés légaux.
 ### 2.1 Paris hippiques
 
 - Des courses sont proposées chaque jour, avec des départs programmés entre **11 h 30 et 21 h 00**
-  (heure de Paris).
+  (heure locale).
 - Les enregistrements sont clôturés **5 minutes avant l'heure officielle de départ** de chaque
   course, en ligne comme en agence.
 - Les rapports définitifs sont publiés au plus tard **15 minutes** après l'arrivée officielle ; les
@@ -86,8 +86,8 @@ Elle n'empêche pas l'encaissement des tickets gagnants en agence aux heures d'o
 |---|---|---|
 | Publication des rapports hippiques | ≤ 15 min après arrivée officielle | Doc 01 |
 | Crédit des gains hippiques en ligne | ≤ 30 min après rapports définitifs | Doc 03 |
-| Paiement espèces d'un gain en agence | Immédiat (≤ 999 € nets) | Doc 03 |
-| Paiement virement/chèque d'un gain > 999 € nets | Traitement ≤ 48 h ouvrées | Doc 03 |
+| Paiement espèces d'un gain en agence | Immédiat (≤ 500 000 FCFA nets) | Doc 03 |
+| Paiement virement/chèque d'un gain > 500 000 FCFA nets | Traitement ≤ 48 h ouvrées | Doc 03 |
 | Traitement d'un retrait en ligne | ≤ 24 h ouvrées | Doc 03 |
 | Remboursement non-partant (en ligne) | ≤ 24 h | Doc 10 |
 | Remboursement course annulée (en ligne) | ≤ 48 h | Doc 10 |

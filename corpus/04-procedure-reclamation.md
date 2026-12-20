@@ -47,7 +47,7 @@ Un dossier est identifié par une référence `R-AAAA-NNNNNN`. Il peut être dé
 - par e-mail à `reclamations@paridemo.example` ;
 - dans n'importe quelle agence du réseau, sur le registre des réclamations (un accusé de dépôt
   est remis) ;
-- par courrier à PariDemo — Service Réclamations — BP 90000 — 75000 Paris (adresse fictive de
+- par courrier à PariDemo — Service Réclamations — BP 90000 — quartier administratif (adresse fictive de
   démonstration).
 
 Le dossier doit préciser : nom du titulaire, identifiant client `C-NNNNNN` si connu, référence du

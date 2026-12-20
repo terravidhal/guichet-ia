@@ -46,7 +46,7 @@ def test_access_token_roundtrip_and_claim_validation() -> None:
         user_id="00000000-0000-0000-0000-000000000001",
         email="agent@paridemo.test",
         role="agent_support",
-        agency_id="AG-IDF-01",
+        agency_id="AG-ZC-01",
         scopes=["agent"],
         settings=settings,
     )

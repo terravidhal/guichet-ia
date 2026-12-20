@@ -70,30 +70,125 @@
     return `/ui/documents/${encodeURIComponent(source.document_id)}#${slugify(source.section)}`;
   }
 
+  function appendInline(container, text, byCitation) {
+    const value = String(text || "");
+    const pattern = /\*\*([^*]+)\*\*|\[([^\[\]§]+?)\s+§\s+([^\[\]]+?)\]/g;
+    let cursor = 0;
+    let match;
+    while ((match = pattern.exec(value)) !== null) {
+      if (match.index > cursor) {
+        container.appendChild(document.createTextNode(value.slice(cursor, match.index)));
+      }
+      if (match[1] !== undefined) {
+        container.appendChild(el("strong", "", match[1]));
+      } else {
+        const citation = `[${match[2].trim()} § ${match[3].trim()}]`;
+        const source = byCitation.get(citation);
+        if (source) {
+          const link = el("a", "citation-link", citation);
+          link.href = sourceHref(source);
+          container.appendChild(link);
+        } else {
+          container.appendChild(document.createTextNode(match[0]));
+        }
+      }
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < value.length) {
+      container.appendChild(document.createTextNode(value.slice(cursor)));
+    }
+  }
+
+  function appendTable(container, rows, byCitation) {
+    if (!rows.length) return;
+    const wrapper = el("div", "table-scroll answer-table-wrap");
+    const table = el("table", "data-table answer-table");
+    const header = rows[0];
+    const hasHeader = rows.length > 1;
+    if (hasHeader) {
+      const thead = el("thead");
+      const headRow = el("tr");
+      for (const cell of header) {
+        const th = el("th");
+        th.scope = "col";
+        appendInline(th, cell, byCitation);
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+    }
+    const tbody = el("tbody");
+    for (const row of hasHeader ? rows.slice(1) : rows) {
+      const tr = el("tr");
+      for (const cell of row) {
+        const td = el("td");
+        appendInline(td, cell, byCitation);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrapper.appendChild(table);
+    container.appendChild(wrapper);
+  }
+
   function appendAnswerWithCitations(container, answer, sources) {
     const byCitation = new Map();
     for (const source of sources || []) {
       byCitation.set(source.citation, source);
     }
-    const pattern = /\[([^\[\]§]+?)\s+§\s+([^\[\]]+?)\]/g;
-    let cursor = 0;
-    let match;
-    while ((match = pattern.exec(answer)) !== null) {
-      if (match.index > cursor) {
-        container.appendChild(document.createTextNode(answer.slice(cursor, match.index)));
+    const lines = String(answer || "").replace(/\r\n?/g, "\n").split("\n");
+    let index = 0;
+    while (index < lines.length) {
+      const trimmed = lines[index].trim();
+      if (!trimmed) {
+        index += 1;
+        continue;
       }
-      const source = byCitation.get(match[0]);
-      if (source) {
-        const link = el("a", "citation-link", match[0]);
-        link.href = sourceHref(source);
-        container.appendChild(link);
-      } else {
-        container.appendChild(document.createTextNode(match[0]));
+      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+        const rows = [];
+        while (index < lines.length) {
+          const rowLine = lines[index].trim();
+          if (!(rowLine.startsWith("|") && rowLine.endsWith("|"))) break;
+          const isSeparator = /^\|[\s:|-]+\|$/.test(rowLine) && rowLine.includes("-");
+          if (!isSeparator) {
+            rows.push(rowLine.slice(1, -1).split("|").map((cell) => cell.trim()));
+          }
+          index += 1;
+        }
+        appendTable(container, rows, byCitation);
+        continue;
       }
-      cursor = match.index + match[0].length;
-    }
-    if (cursor < answer.length) {
-      container.appendChild(document.createTextNode(answer.slice(cursor)));
+      const bulletMatch = trimmed.match(/^(?:[•*+-]|\d+[.)])\s+(.+)$/);
+      if (bulletMatch) {
+        const ordered = /^\d+[.)]\s+/.test(trimmed);
+        const list = el(ordered ? "ol" : "ul", "answer-list");
+        while (index < lines.length) {
+          const itemLine = lines[index].trim();
+          const itemMatch = itemLine.match(/^(?:[•*+-]|\d+[.)])\s+(.+)$/);
+          if (!itemMatch) break;
+          const li = el("li");
+          appendInline(li, itemMatch[1], byCitation);
+          list.appendChild(li);
+          index += 1;
+        }
+        container.appendChild(list);
+        continue;
+      }
+      const paragraphLines = [];
+      while (index < lines.length) {
+        const line = lines[index].trim();
+        if (!line) break;
+        if (line.startsWith("|") && line.endsWith("|")) break;
+        if (/^(?:[•*+-]|\d+[.)])\s+/.test(line)) break;
+        paragraphLines.push(line.replace(/^#{1,6}\s+/, ""));
+        index += 1;
+      }
+      if (paragraphLines.length) {
+        const paragraph = el("p", "answer-paragraph");
+        appendInline(paragraph, paragraphLines.join(" "), byCitation);
+        container.appendChild(paragraph);
+      }
     }
   }
 
@@ -123,7 +218,7 @@
     header.appendChild(traceLink);
     card.appendChild(header);
 
-    const answer = el("p", "message-text");
+    const answer = el("div", "message-text message-content");
     appendAnswerWithCitations(answer, data.answer || "", data.sources || []);
     card.appendChild(answer);
 

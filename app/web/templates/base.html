@@ -32,6 +32,7 @@
         {% if can_supervise %}
         <a href="/ui/approvals" class="nav-link{{ ' is-active' if current_path == '/ui/approvals' else '' }}"{% if current_path == '/ui/approvals' %} aria-current="page"{% endif %}>Approbations</a>
         {% endif %}
+        <a href="/a-propos" class="nav-link{{ ' is-active' if current_path == '/a-propos' else '' }}"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
       </nav>
       <div class="user-box">
         <span class="user-name">{{ employee.full_name }}</span>
@@ -41,6 +42,10 @@
           <button type="submit" class="btn btn-ghost btn-small">Se déconnecter</button>
         </form>
       </div>
+      {% else %}
+      <nav class="main-nav" aria-label="Navigation publique">
+        <a href="/a-propos" class="nav-link{{ ' is-active' if current_path == '/a-propos' else '' }}"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
+      </nav>
       {% endif %}
     </div>
   </header>

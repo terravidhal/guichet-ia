@@ -9,7 +9,7 @@
 2. **Traces OpenTelemetry** : le middleware ASGI ouvre un span `SERVER` par requête HTTP, propage le `traceparent` W3C entrant, renvoie `x-trace-id` et `x-request-id`, et corrèle les logs/audits par `trace_id` ; en mode OTel activé, SQLAlchemy est instrumenté et les spans sont exportés en OTLP.
 3. **Métriques Prometheus** exposées sur `/metrics` : requêtes HTTP, latence, décisions de rate limiting, RAG (requêtes, retrieval, génération, chunks indexés), appels LLM, runs d'agents, appels d'outils, approbations.
 4. **Sondes** : `/health/live` et `/health` répondent `200` tant que le processus vit (sans dépendance) ; `/health/ready` vérifie PostgreSQL (`SELECT 1` + révision Alembic attendue) et Redis (`PING`) et répond `503` sinon ; le LLM n'est pas bloquant pour la readiness.
-5. **Zone d'ombre assumée** : les spans métier fins (un span par nœud de graphe, par outil, par appel LLM) ne sont pas encore émis ; la finesse par étape vient de l'audit et des événements/logs corrélés par `trace_id`. La métrique `AGENT_ROUTE_CONFIDENCE` est déclarée mais pas encore alimentée. `/metrics` n'est pas authentifié par l'application : il doit rester sur le réseau interne.
+5. **Zone d'ombre assumée** : les spans métier fins (un span par nœud de graphe, par outil, par appel LLM) ne sont pas encore émis ; la finesse par étape vient de l'audit et des événements/logs corrélés par `trace_id`. La métrique `AGENT_ROUTE_CONFIDENCE` est déclarée mais pas encore alimentée. `/metrics` est protégé par `METRICS_TOKEN` (en-tête `Authorization: Bearer` ou `X-Metrics-Token`) ou, sans jeton, réservé aux appels directs depuis `METRICS_ALLOWED_NETWORKS` sans en-tête de proxy ; l'Ingress refuse `/metrics` et NetworkPolicy/ServiceMonitor sont fournis.
 
 ## Schéma
 
@@ -34,7 +34,7 @@ Exploitation :
   /health/live  -> 200 sans dépendance
   /health/ready -> PostgreSQL (SELECT 1 + alembic_version == tête attendue) + Redis PING
                    -> 200 ready / 503 unavailable (composants détaillés dans le JSON)
-  /metrics      -> generate_latest() Prometheus (404 si METRICS_ENABLED=false)
+  /metrics      -> generate_latest() Prometheus (404 si METRICS_ENABLED=false ; jeton ou réseau interne)
   OTLP          -> si OTEL_ENABLED=true : OTLPSpanExporter(BatchSpanProcessor) ; SQLAlchemy instrumenté
 ```
 
@@ -111,7 +111,7 @@ Sondes :
 1. **Q : Différence entre liveness et readiness ?**
    **R :** La liveness dit si le processus doit être redémarré (ici : processus vivant, sans dépendance). La readiness dit s'il peut recevoir du trafic (ici : PostgreSQL accessible avec le bon schéma Alembic + Redis joignable). Une panne Redis rend le pod non prêt sans le faire redémarrer en boucle.
 2. **Q : Pourquoi `/metrics` ne doit-il pas être public ?**
-   **R :** Il expose la topologie, les volumes, les taux d'erreur et les noms de routes, utiles à un attaquant. Ici l'application ne l'authentifie pas : il faut le limiter au réseau interne (NetworkPolicy, scrape Prometheus interne) et ne pas le publier via l'Ingress public. Le code prévoit aussi `METRICS_ENABLED=false`.
+   **R :** Il expose la topologie, les volumes, les taux d'erreur et les noms de routes, utiles à un attaquant. Ici l'application exige un jeton (`METRICS_TOKEN`) s'il est configuré, sinon elle n'accepte qu'un appel direct depuis un réseau interne autorisé ; l'Ingress refuse `/metrics` et une NetworkPolicy limite les sources. Le code prévoit aussi `METRICS_ENABLED=false`.
 3. **Q : Comment un log, une trace et un événement d'audit sont-ils reliés ?**
    **R :** Par le `trace_id` : le span OpenTelemetry du middleware le génère (ou reprend le `traceparent` entrant), le stocke dans un `ContextVar`, `JsonFormatter` l'écrit dans chaque log, les événements d'audit le reçoivent en paramètre, et la réponse HTTP renvoie `x-trace-id`.
 4. **Q : Comment évite-t-on les PII et secrets dans les logs ?**

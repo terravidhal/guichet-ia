@@ -14,6 +14,10 @@
   </nav>
 </div>
 
+{% if notice_text %}
+<div class="alert alert-success" role="status">{{ notice_text }}</div>
+{% endif %}
+
 <section class="stats-grid" aria-label="Indicateurs clés">
   <article class="stat-card">
     <p class="stat-label">Demandes reçues</p>
@@ -152,4 +156,15 @@
   <p class="empty-state">Aucune demande pour l'instant. <a href="/ui/chat">Déposer une première demande</a>.</p>
   {% endif %}
 </section>
+
+{% if can_admin %}
+<section class="card admin-card" aria-labelledby="admin-title">
+  <h2 id="admin-title">Administration de la démo</h2>
+  <p class="muted-text">Réservé à l'administrateur : efface l'activité de démonstration (conversations, traces, approbations, tickets et paiements créés) puis recharge les données de départ. Une trace d'audit est conservée.</p>
+  <form method="post" action="/ui/admin/reset-demo" class="actions-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn-danger">Remettre la démo à zéro</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

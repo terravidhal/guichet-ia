@@ -40,7 +40,7 @@ Précisions :
   4 et 7 ; il comporte 3 places payées à partir de 8 partants.
 - Le Couplé Placé et le Trio ne sont pas proposés sur les courses de moins de 8 partants. Le
   Multi 5 Désordre n'est pas proposé sur les courses de moins de 12 partants.
-- Les paris sont enregistrés en euros, pour une mise minimale de 2 € par ticket. Les plafonds par
+- Les paris sont enregistrés en FCFA, pour une mise minimale de 1 000 FCFA par ticket. Les plafonds par
   type de compte sont fixés par le document 07.
 - PariDemo ne propose ni pari à crédit, ni découvert, ni report de mise, ni combinaison de
   plusieurs courses hippiques sur un même ticket.
@@ -70,7 +70,7 @@ déclaré non-partant **après** l'enregistrement d'un pari :
 - le remboursement est automatique en ligne, sous **24 heures** après la constatation du
   non-partant ;
 - en agence, le remboursement est versé en espèces au guichet, sur présentation du ticket
-  original et d'une pièce d'identité si le montant dépasse 150 €.
+  original et d'une pièce d'identité si le montant dépasse 75 000 FCFA.
 
 Si plusieurs chevaux sont non-partants, seules les mises portant sur ces chevaux sont remboursées ;
 les autres sélections du ticket restent engagées. Ces mises remboursées ne sont pas prises en
@@ -127,7 +127,7 @@ type de pari, puis réparties entre les gagnants après déduction des prélève
 ## 7. Paiement des gains et validité des tickets
 
 - Les gains sont crédités selon les modalités et délais du document 03 : en ligne sous 30 minutes
-  après publication des rapports définitifs, en agence en espèces jusqu'à 999 € nets, ou par
+  après publication des rapports définitifs, en agence en espèces jusqu'à 500 000 FCFA nets, ou par
   virement ou chèque au-delà.
 - Un ticket gagnant est valable **90 jours** à compter de la date de la course. Passé ce délai, le
   montant est reversé au Fonds de solidarité pour le jeu responsable (document 03).

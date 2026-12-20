@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
-PARIS = ZoneInfo("Europe/Paris")
+# PariDemo is a fictitious Central African operator: display times in local time (UTC+1, no DST).
+LOCAL_TZ = timezone(timedelta(hours=1))
 
 CATEGORY_LABELS: dict[str, str] = {
     "information": "Information documentaire",
@@ -134,14 +134,15 @@ def action_label(action: str | None) -> str:
 
 
 def format_cents(cents: int) -> str:
-    return f"{cents // 100},{cents % 100:02d} €"
+    whole = round(cents / 100)
+    return f"{whole:,}".replace(",", " ") + " FCFA"
 
 
 def approval_action_label(action: str, args: dict[str, Any]) -> str:
     base = ACTION_LABELS.get(action, action)
     amount = args.get("amount_cents")
     label = f"{base} de {format_cents(amount)}" if isinstance(amount, int) else base
-    return label.capitalize()
+    return label[:1].upper() + label[1:]
 
 
 def format_duration_ms(value: float | int | None) -> str:
@@ -159,11 +160,11 @@ def format_datetime(value: datetime | None) -> str:
     if value is None:
         return "—"
     aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    return aware.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
+    return aware.astimezone(LOCAL_TZ).strftime("%d/%m/%Y à %H:%M:%S")
 
 
 def format_datetime_short(value: datetime | None) -> str:
     if value is None:
         return "—"
     aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    return aware.astimezone(PARIS).strftime("%d/%m %H:%M")
+    return aware.astimezone(LOCAL_TZ).strftime("%d/%m %H:%M")

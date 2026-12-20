@@ -49,7 +49,7 @@ Handler (chat, ask, approvals, audit)
 - `app/api/routes/chat.py` — `actor_from_employee()`, `require_superviseur_scope()`.
 - `app/api/routes/approvals.py` — `list_approvals`, `get_approval`, `decide_approval` exigent `require_superviseur_scope()`.
 - `app/api/routes/audit.py` — `require_audit_scope()` accepte `superviseur` ou `admin`.
-- `app/agents/approvals.py` — `decide()` : scope superviseur, refus si approbateur = demandeur (identifiant ou e-mail), `allowed_approver_roles(action, args, stage)`, `required_approvals_for()`, deux approbateurs distincts au-delà de 1 500 €.
+- `app/agents/approvals.py` — `decide()` : scope superviseur, refus si approbateur = demandeur (identifiant ou e-mail), `allowed_approver_roles(action, args, stage)`, `required_approvals_for()`, deux approbateurs distincts au-delà de 750 000 FCFA.
 - `app/core/config.py` — `_reject_insecure_production_secret()` : en `APP_ENV=production`, refuse un secret JWT par défaut ou inférieur à 32 caractères ; `auth_access_token_ttl_seconds=900`, `auth_jwt_secret: SecretStr`.
 - Console web : `app/web/deps.py` — `read_web_employee()` lit le cookie `guichet_session` (JWT HttpOnly), refait le même recalcul ; `verify_csrf()` compare cookie et en-tête `X-CSRF-Token` ; `set_session_cookies()` pose le cookie de session et le cookie CSRF.
 - `tests/test_security.py` : `test_password_hash_roundtrip`, `test_access_token_roundtrip_and_claim_validation`, `test_expired_token_is_rejected`, `test_token_signed_with_another_secret_is_rejected`, `test_role_scopes_and_requested_scope_validation`.

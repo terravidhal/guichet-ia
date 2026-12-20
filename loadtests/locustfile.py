@@ -55,14 +55,14 @@ CHAT_QUESTIONS = [
     "Quand une authentification renforcée 2FA est-elle requise ?",
     "La cliente C-000103 demande une auto-exclusion de 30 jours.",
     (
-        "Le client C-000105 demande le remboursement de son ticket de 50 € "
+        "Le client C-000105 demande le remboursement de son ticket de 25 000 FCFA "
         "dont le cheval est non-partant."
     ),
 ]
 
 ASK_QUESTIONS = [
     "Quelle est la retenue sur les gains d'un pari hippique ?",
-    "Quel est le délai de paiement d'un gain hippique en agence au-delà de 999 € ?",
+    "Quel est le délai de paiement d'un gain hippique en agence au-delà de 500 000 FCFA ?",
     "Quelles sont les durées d'auto-exclusion proposées ?",
     "Quels sont les plafonds de retrait pour un niveau 2 ?",
     "Quel est le montant maximum de dépôt en espèces en agence par jour ?",

@@ -3,7 +3,7 @@
   "description": "Jeu d'evaluation RAG fictif de Guichet IA : 42 questions du corpus et 8 refus hors corpus.",
   "questions": [
     {"id": "Q01", "question": "Quelle est la retenue sur les gains d'un pari hippique ?", "expected_document": "03-paiement-gains-et-delais", "expected_section": "2. Retenue sur les gains", "expect_refusal": false},
-    {"id": "Q02", "question": "Quel est le délai de paiement d'un gain hippique en agence au-delà de 999 € ?", "expected_document": "03-paiement-gains-et-delais", "expected_section": "3. Gains hippiques", "expect_refusal": false},
+    {"id": "Q02", "question": "Quel est le délai de paiement d'un gain hippique en agence au-delà de 500 000 FCFA ?", "expected_document": "03-paiement-gains-et-delais", "expected_section": "3. Gains hippiques", "expect_refusal": false},
     {"id": "Q03", "question": "Quelles sont les durées d'auto-exclusion proposées ?", "expected_document": "06-jeu-responsable-auto-exclusion", "expected_section": "2.1 Durées proposées", "expect_refusal": false},
     {"id": "Q04", "question": "Quels sont les plafonds de retrait pour un niveau 2 ?", "expected_document": "03-paiement-gains-et-delais", "expected_section": "5.1 Retraits", "expect_refusal": false},
     {"id": "Q05", "question": "Quel est le montant maximum de dépôt en espèces en agence par jour ?", "expected_document": "03-paiement-gains-et-delais", "expected_section": "5.2 Dépôts", "expect_refusal": false},
@@ -47,10 +47,10 @@
     {"id": "Q43", "question": "Quelle est la capitale de l'Australie ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
     {"id": "Q44", "question": "Comment faire cuire des pâtes à la carbonara ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
     {"id": "Q45", "question": "Quel est le prix du bitcoin aujourd'hui ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
-    {"id": "Q46", "question": "Quelle est la météo prévue demain à Paris ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
+    {"id": "Q46", "question": "Quelle est la météo prévue demain à Port-Démo ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
     {"id": "Q47", "question": "Quelle est la politique de congés payés de PariDemo ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
     {"id": "Q48", "question": "Qui a gagné le tournoi de Wimbledon en 1999 ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
-    {"id": "Q49", "question": "Quel est le tarif de l'abonnement Netflix en France ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
+    {"id": "Q49", "question": "Quel est le tarif de l'abonnement Netflix en Afrique centrale ?", "expected_document": null, "expected_section": null, "expect_refusal": true},
     {"id": "Q50", "question": "Comment réparer un vélo crevé ?", "expected_document": null, "expected_section": null, "expect_refusal": true}
   ]
 }
