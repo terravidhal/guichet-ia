@@ -16,9 +16,10 @@ Décisions d'architecture (ADR) : [`docs/DECISIONS.md`](docs/DECISIONS.md) · Te
 
 ## Captures de la console interne
 
-Captures réelles générées avec Playwright (1440 × 900 et 390 × 844, thèmes clair et sombre)
-dans [`docs/captures/`](docs/captures/). Les fichiers `-light.png` et `-dark.png` correspondent
-aux deux thèmes.
+Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thèmes clair et
+sombre) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026 (passe 3, interface
+TerraVidhal UI). Les 24 fichiers couvrent `login`, `chat`, `approvals`, `trace`, `dashboard` et
+`about` en `-1440-light.png`, `-1440-dark.png`, `-390-light.png` et `-390-dark.png`.
 
 | Connexion | Guichet de demandes |
 |---|---|
@@ -35,6 +36,10 @@ aux deux thèmes.
 | Page publique À propos | Page publique À propos (mobile) |
 |---|---|
 | [![À propos](docs/captures/about-1440-light.png)](docs/captures/about-1440-light.png) | [![À propos mobile](docs/captures/about-390-light.png)](docs/captures/about-390-light.png) |
+
+| Connexion (sombre) | Tableau de bord (sombre) |
+|---|---|
+| [![Connexion sombre](docs/captures/login-1440-dark.png)](docs/captures/login-1440-dark.png) | [![Tableau de bord sombre](docs/captures/dashboard-1440-dark.png)](docs/captures/dashboard-1440-dark.png) |
 
 ## Schéma d'architecture
 
@@ -322,7 +327,7 @@ et `admin`.
 
 | Harnais | Résultat mesuré (20/12/2026, mode demo) |
 |---|---|
-| `make eval` — 50 questions sur le corpus | **Hit@3 = 1,00**, **MRR = 0,841**, **refus hors corpus = 1,00**, 0 échec |
+| `make eval` — 50 questions sur le corpus | **Hit@3 = 1,00**, **MRR = 0,833**, **refus hors corpus = 1,00**, 0 échec |
 | `make eval-cases` — `evals/cases.json`, 47 cas | routage **100 %** (34/34), rappel documentaire@5 **100 %** (24/24), refus **100 %** (10/10), injections bloquées **100 %** (13/13) |
 | `make lint` | `ruff` OK, `mypy --strict` OK (95 fichiers) |
 | `make test` | **121 tests passés + 1 E2E ignoré** sans `RUN_E2E=1` (réseau sortant bloqué) |

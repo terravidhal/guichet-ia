@@ -1,5 +1,38 @@
 # Bilan — Guichet IA (PariDemo fictif)
 
+## Passe 3 (20/12) : interface TerraVidhal UI
+
+- **Ce qui a changé** : les huit pages de la console (base, connexion, guichet, approbations,
+  trace, document, tableau de bord, à-propos, erreur) reprennent le style TerraVidhal UI :
+  neutres zinc clair/sombre (`light-dark()`, `--bg`, `--surface`, `--line`, `--line2`, `--ink`,
+  `--muted`), bouton de thème persistant, cadre central 1120 px bordé, séparateurs `.rule` à
+  « + », en-tête collant 60 px, titres Cal Sans 400, texte Geist, chiffres et identifiants Geist
+  Mono, boutons pilule `.btn`/`.solid`/`.ghost`, contrôle segmenté `.seg`, listes en lignes
+  `.row`, focus visible `--accent`. Les polices sont servies localement depuis
+  `app/web/static/fonts/` (`@font-face`, `font-display: swap`, aucun appel Google Fonts ni CDN) ;
+  Cal Sans, Geist et Geist Mono sont sous SIL OFL 1.1 (`fonts/LICENCES.txt`). Le tableau de bord
+  est un registre, le guichet une conversation lisible avec sources numérotées et saisie
+  collante, la connexion montre une phrase, le formulaire et les comptes de démo en lignes avec
+  « Utiliser ». L'or `--gold` est réservé à la validation humaine ; `--accent` sert aux liens,
+  au focus et à l'action principale ; les statuts gardent un libellé texte et les contrastes
+  sont ≥ 4,5:1 dans les deux thèmes.
+- **Captures (24 fichiers, `docs/captures/`, 1440×900 et 390×844, clair et sombre)** :
+  `login`, `chat`, `approvals` (compte superviseur), `trace`, `dashboard`, `about` — suffixes
+  `-1440-light.png`, `-1440-dark.png`, `-390-light.png`, `-390-dark.png`. Captures régénérées en
+  mode démo après connexion agent, question sourcée et demande de remboursement en attente,
+  puis approbation superviseur ; chacune a été inspectée (aucun débordement, aucune coupure).
+- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `pytest` 121 passés + 1 E2E
+  ignoré sans `RUN_E2E=1`, `make eval` Hit@3 1,00 / MRR 0,833 / refus 1,00, `make eval-cases`
+  47 cas à 100 % (routage, rappel@5, refus, injections).
+- **À vérifier en ligne (Claude)** : ouvrir `https://guichet-ia.terravidhal.me/ui/login` en clair
+  et en sombre (bouton de thème, persistance après rechargement), vérifier dans l'onglet réseau
+  que les polices viennent de `/ui/static/fonts/` sans requête Google Fonts/CDN ; se connecter
+  avec le compte agent de démo (`Utiliser`), poser une question sourcée (sources numérotées,
+  badges, saisie collante en bas), contrôler le tableau de bord (registre, période `.seg`), puis
+  avec le compte superviseur la file d'approbations et la trace ; vérifier que l'or n'apparaît
+  que sur la validation humaine, les contrastes dans les deux thèmes et l'absence de
+  débordement à 390 px ; comparer les pages aux 24 captures de `docs/captures/`.
+
 _Étape du 20 décembre 2026 — remise à niveau, vérifications complètes et documentation recruteur._
 
 ## Ce qui marche (vérifié à cette étape)

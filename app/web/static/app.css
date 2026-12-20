@@ -1816,10 +1816,6 @@ textarea:focus {
     display: none;
   }
 
-  .user-name {
-    max-width: 12ch;
-  }
-
   .ledger {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1899,7 +1895,14 @@ textarea:focus {
   }
 
   .user-name {
-    max-width: 9ch;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .demo-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
   }
 
   .logout-form .btn {

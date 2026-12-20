@@ -1242,3 +1242,71 @@
   mobile plutôt que de casser la page ; aucune capture publiée pour cette page (hors liste
   demandée), contrôle visuel effectué à 1440 et 390 px.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape style 3 : vérification finale et captures
+
+### Fait
+
+- **Vérification finale rejouée** : `ruff`, `mypy --strict` et toute la suite `pytest` sont verts ;
+  les évaluations `make eval` et `make eval-cases` sont relancées en mode démo.
+- **Finitions visuelles relevées sur les captures** :
+  - extraits des sources citées du guichet : le titre de section dupliqué (ex. « 1. Horaires des
+    agences ») est retiré côté `app.js` en s'appuyant sur `source.section` ; les extraits
+    commencent maintenant par le contenu utile (« Horaires standard des 42 agences… ») ;
+  - en-tête mobile : le nom de l'utilisateur n'est plus tronqué à 390 px (fin du `max-width` /
+    `text-overflow: ellipsis` sous 640 px) ;
+  - comptes de démonstration sur mobile : les lignes restent en deux colonnes (texte à gauche,
+    bouton « Utiliser » à droite) et sont plus compactes.
+- **Licences des polices** vérifiées à nouveau dans `app/web/static/fonts/LICENCES.txt` : Cal Sans
+  (Copyright 2021 The Cal Sans Project Authors, https://github.com/calcom/sans), Geist et Geist
+  Mono (Copyright 2024 The Geist Project Authors, https://github.com/vercel/geist-font), toutes
+  sous **SIL Open Font License 1.1**. Fichiers `woff2` servis par l'application avec
+  `@font-face` et `font-display: swap`, aucun appel à Google Fonts ni à un CDN.
+- **Captures régénérées** : application lancée en mode démo (uvicorn sur `127.0.0.1`, port libre
+  au-dessus de 8100, LLM désactivé, conteneurs de dev existants), remise à zéro de la démo, puis
+  Playwright Python du `.venv` avec
+  `/home/claude2/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome` :
+  - anonyme : connexion et à-propos ;
+  - agent de démo : question sourcée (« Quels sont les horaires des agences le samedi ? ») puis
+    demande de remboursement de 25 000 FCFA pour `T-2026-0046` en attente, tableau de bord ;
+  - superviseur : file d'approbations, approbation avec motif, trace de la demande exécutée.
+  - **24 fichiers** dans `docs/captures/` (anciens remplacés) :
+    `login`, `chat`, `approvals`, `trace`, `dashboard`, `about` × `1440-light`, `1440-dark`,
+    `390-light`, `390-dark`. Contrôle d'absence de débordement horizontal à 390 px sur chaque
+    page, puis inspection visuelle de chaque capture : aucun débordement, aucune coupure, aucun
+    texte illisible.
+- **Documentation** : `README.md` (section captures avec les 24 fichiers et exemples sombres,
+  MRR `make eval` actualisé à 0,833) et `BILAN-GUICHET.md` (section d'en-tête « Passe 3 (20/12) :
+  interface TerraVidhal UI ») mis à jour.
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 60 node --check app/web/static/app.js` → syntaxe valide.
+- `timeout 600 .venv/bin/pytest -q` → **121 passés + 1 E2E ignoré** sans `RUN_E2E=1` (base de
+  test dédiée, réseau sortant bloqué, aucun appel LLM réel).
+- `timeout 240 .venv/bin/pytest tests/test_web_ui.py -q` → **7 passés** après les retouches
+  `app.css`/`app.js`.
+- `timeout 300 .venv/bin/python -m app.eval` → 50 questions, **Hit@3 1,00, MRR 0,8333,
+  refus hors corpus 1,00**, 0 échec.
+- `timeout 300 .venv/bin/python -m evals.run_eval` → 47 cas, **routage 100 %, rappel@5 100 %,
+  refus 100 %, injections bloquées 100 % (13/13)**, rapport `evals/RESULTATS.md` cohérent.
+- Captures : 24 PNG présents, largeurs 1440 px ou 390 px vérifiées, `scrollWidth` égal au viewport
+  à 390 px, inspection visuelle de chaque fichier.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code ou les
+  captures.
+
+### Limites, raccourcis et points à connaître
+
+- **Ordre de la trace** : les événements d'audit différés par le collecteur de requête portent
+  l'horodatage de leur écriture groupée, ce qui peut placer les appels d'outils (écrits
+  immédiatement) avant les étapes `guardrail.input`/`agent.intake` dans la chronologie affichée ;
+  la chaîne d'audit et les durées restent exactes, ce point de fond n'est pas modifié à cette
+  passe visuelle.
+- **Captures du chat** : pour la capture pleine page, le composeur collant est remis dans le flux
+  afin d'éviter que Playwright ne le superpose au contenu ; en usage réel, `position: sticky`
+  reste collé en bas du viewport.
+- **Évaluations** : `make eval` mesure la plomberie déterministe en mode démo (aucun appel LLM) ;
+  le MRR varie légèrement selon l'état de la base de développement (0,833 mesuré ici).
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

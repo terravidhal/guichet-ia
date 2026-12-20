@@ -70,8 +70,13 @@
     return `/ui/documents/${encodeURIComponent(source.document_id)}#${slugify(source.section)}`;
   }
 
-  function cleanExcerpt(value) {
+  function cleanExcerpt(value, section) {
     let text = String(value || "").replace(/\r\n?/g, " ");
+    text = text.replace(/^\s*#{1,6}\s+/, "");
+    const sectionLabel = String(section || "").trim();
+    if (sectionLabel && text.trimStart().startsWith(sectionLabel)) {
+      text = text.trimStart().slice(sectionLabel.length);
+    }
     text = text.replace(/(^|\s)#{1,6}\s+/g, "$1");
     text = text.replace(/\*\*/g, "").replace(/`/g, "");
     text = text.replace(/(\s*\|\s*:?-{2,}:?\s*)+\|?/g, " ");
@@ -263,7 +268,7 @@
         link.appendChild(el("span", "source-section", source.section));
         link.appendChild(el("span", "source-citation", source.citation));
         item.appendChild(link);
-        item.appendChild(el("p", "source-excerpt", cleanExcerpt(source.excerpt)));
+        item.appendChild(el("p", "source-excerpt", cleanExcerpt(source.excerpt, source.section)));
         list.appendChild(item);
       }
       sourcesSection.appendChild(list);
