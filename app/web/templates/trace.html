@@ -1,20 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Trace de la demande{% endblock %}
 {% block content %}
-<div class="page-heading">
+<header class="page-heading">
   <div>
-    <p class="eyebrow">Traçabilité de bout en bout</p>
     <h1>Trace d'une demande</h1>
     <p class="lead">Chaque étape du traitement est horodatée, associée à son acteur et à sa durée, et liée au journal d'audit chaîné.</p>
   </div>
-  <a class="btn btn-secondary" href="/ui/">Retour au tableau de bord</a>
-</div>
+  <a class="btn ghost" href="/ui/">Retour au tableau de bord</a>
+</header>
 
 {% if notice_text %}
 <div class="alert alert-success" role="status">{{ notice_text }}</div>
 {% endif %}
 
-<section class="card run-summary" aria-labelledby="run-title">
+<section class="section-block trace-summary" aria-labelledby="run-title">
   <div class="run-header">
     <div>
       <h2 id="run-title" class="sr-only">Résumé de la demande</h2>
@@ -27,13 +26,13 @@
         {% if trace.run.priority %}<span class="badge badge-{{ 'danger' if trace.run.priority == 'P1' else 'neutral' }}">{{ trace.run.priority }}</span>{% endif %}
         {% if trace.run.injection_detected %}<span class="badge badge-danger">Injection détectée</span>{% endif %}
       </div>
-      <p class="meta-line">Demandée par {{ trace.requester }} le {{ trace.run.created_at | format_dt }}</p>
+      <p class="meta-line">Demandée par {{ trace.requester }} le <time datetime="{{ trace.run.created_at.isoformat() }}">{{ trace.run.created_at | format_dt }}</time></p>
     </div>
     <dl class="run-kpis">
       <div><dt>Durée totale</dt><dd>{{ trace.run.latency_ms | format_duration }}</dd></div>
       <div><dt>Jetons</dt><dd>{{ trace.run.input_tokens }} entrée / {{ trace.run.output_tokens }} sortie</dd></div>
       <div><dt>Mode LLM</dt><dd>{{ 'Démo (déterministe)' if trace.run.llm_mode == 'demo' else trace.run.llm_mode }}</dd></div>
-      <div><dt>Confiance routage</dt><dd>{% if trace.run.confidence is not none %}{{ "%.0f"|format(trace.run.confidence * 100) }}&nbsp;%{% else %}—{% endif %}</dd></div>
+      <div><dt>Confiance routage</dt><dd>{% if trace.run.confidence is not none %}{{ "%.0f"|format(trace.run.confidence * 100) }}<span class="unit">%</span>{% else %}—{% endif %}</dd></div>
     </dl>
   </div>
   <div class="request-answer-grid">
@@ -54,15 +53,15 @@
 </section>
 
 {% if trace.approval %}
-<section class="card approval-summary" aria-labelledby="trace-approval-title">
-  <div class="card-heading">
+<section class="section-block approval-summary" aria-labelledby="trace-approval-title">
+  <div class="section-heading">
     <h2 id="trace-approval-title">Validation humaine</h2>
     <span class="badge badge-{{ trace.approval.status | status_tone }}">{{ trace.approval.status | approval_status_label }}</span>
   </div>
   <div class="approval-grid">
     <dl class="meta-dl">
       <div><dt>Action proposée</dt><dd>{{ trace.approval.action | approval_action_label(trace.approval.proposed_args) }} (<code>{{ trace.approval.action }}</code>)</dd></div>
-      <div><dt>Validations</dt><dd>{{ trace.approval.approvals_received }} / {{ trace.approval.required_approvals }}</dd></div>
+      <div><dt>Validations</dt><dd class="mono">{{ trace.approval.approvals_received }} / {{ trace.approval.required_approvals }}</dd></div>
       <div><dt>Expiration</dt><dd>{{ trace.approval.expires_at | format_dt }}</dd></div>
       <div><dt>Décidée le</dt><dd>{{ trace.approval.decided_at | format_dt }}</dd></div>
       {% if trace.approval.reason %}<div><dt>Motif</dt><dd>{{ trace.approval.reason }}</dd></div>{% endif %}
@@ -72,14 +71,14 @@
       <pre class="args-block">{{ trace.approval.proposed_args | pretty_json }}</pre>
       <p class="hash-line">Empreinte SHA-256 : <code>{{ trace.approval.args_hash }}</code></p>
       {% if trace.approval.status == 'pending' and can_supervise %}
-      <p><a class="btn btn-primary btn-small" href="/ui/approvals">Ouvrir la file des approbations</a></p>
+      <p><a class="btn ghost sm" href="/ui/approvals">Ouvrir la file des approbations</a></p>
       {% endif %}
     </div>
   </div>
 </section>
 {% endif %}
 
-<section aria-labelledby="steps-title">
+<section class="section-block" aria-labelledby="steps-title">
   <div class="section-heading">
     <h2 id="steps-title">Étapes du traitement</h2>
     <span class="count-pill">{{ trace.steps | length }}</span>
@@ -89,7 +88,7 @@
     {% for step in trace.steps %}
     <li class="timeline-item tone-{{ step.tone }}">
       <div class="timeline-marker" aria-hidden="true">{{ step.index }}</div>
-      <div class="card timeline-card">
+      <div class="timeline-content">
         <div class="timeline-head">
           <h3>{{ step.label }}</h3>
           <span class="duration-badge" title="Durée de l'étape">{{ step.duration }}</span>
@@ -100,7 +99,7 @@
           · <code>{{ step.action }}</code>
         </p>
         {% if step.summary %}<p class="step-summary">{{ step.summary }}</p>{% endif %}
-        {% if step.tokens %}<p class="meta-line">Jetons : {{ step.tokens }}</p>{% endif %}
+        {% if step.tokens %}<p class="meta-line">Jetons : <span class="mono">{{ step.tokens }}</span></p>{% endif %}
         <details class="payload-details">
           <summary>Détails expurgés de l'événement</summary>
           <pre class="args-block">{{ step.payload | pretty_json }}</pre>
@@ -110,7 +109,7 @@
     {% endfor %}
   </ol>
   {% else %}
-  <div class="card"><p class="empty-state">Aucun événement d'audit trouvé pour cette trace.</p></div>
+  <p class="empty-state">Aucun événement d'audit trouvé pour cette trace.</p>
   {% endif %}
 </section>
 {% endblock %}

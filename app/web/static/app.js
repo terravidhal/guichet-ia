@@ -18,7 +18,7 @@
   };
   const STATUS_LABELS = {
     completed: "Terminée",
-    waiting_approval: "En attente de validation",
+    waiting_approval: "Attend un superviseur",
     clarification: "Clarification demandée",
     refused: "Refusée",
     rejected: "Refusée par le superviseur",
@@ -68,6 +68,18 @@
 
   function sourceHref(source) {
     return `/ui/documents/${encodeURIComponent(source.document_id)}#${slugify(source.section)}`;
+  }
+
+  function cleanExcerpt(value) {
+    let text = String(value || "").replace(/\r\n?/g, " ");
+    text = text.replace(/(^|\s)#{1,6}\s+/g, "$1");
+    text = text.replace(/\*\*/g, "").replace(/`/g, "");
+    text = text.replace(/(\s*\|\s*:?-{2,}:?\s*)+\|?/g, " ");
+    text = text.replace(/\s*\|\s*/g, " · ");
+    text = text.replace(/\s*·\s*(?=·)/g, " ");
+    text = text.replace(/\s*:\s*·\s*/g, " : ");
+    text = text.replace(/\s+/g, " ").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
+    return text.length > 200 ? `${text.slice(0, 197).trimEnd()}…` : text;
   }
 
   function appendInline(container, text, byCitation) {
@@ -193,11 +205,12 @@
   }
 
   function buildAssistantMessage(data) {
-    const card = el("article", "message message-assistant card");
+    const card = el("article", "message message-assistant");
     card.tabIndex = -1;
 
     const header = el("div", "message-head");
     const badges = el("div", "badge-row");
+    badges.appendChild(el("span", "message-role", "Guichet"));
     if (data.agent) {
       const agentBadge = el("span", "agent-badge", AGENT_LABELS[data.agent] || data.agent);
       agentBadge.dataset.agent = data.agent;
@@ -233,11 +246,16 @@
       card.appendChild(el("p", "meta-line", metaParts.join(" · ")));
     }
 
-    if (data.sources && data.sources.length) {
+    const cited = new Set((data.citations || []).map((citation) => String(citation)));
+    const filteredSources = (data.sources || []).filter(
+      (source) => !cited.size || cited.has(source.citation)
+    );
+    const sources = filteredSources.length ? filteredSources : (data.sources || []);
+    if (sources.length) {
       const sourcesSection = el("section", "sources-section");
-      sourcesSection.appendChild(el("h3", "sources-title", "Sources citées (cliquables)"));
+      sourcesSection.appendChild(el("h3", "sources-title", "Sources citées"));
       const list = el("ol", "source-list");
-      for (const source of data.sources) {
+      for (const source of sources) {
         const item = el("li", "source-item");
         const link = el("a", "source-link");
         link.href = sourceHref(source);
@@ -245,7 +263,7 @@
         link.appendChild(el("span", "source-section", source.section));
         link.appendChild(el("span", "source-citation", source.citation));
         item.appendChild(link);
-        item.appendChild(el("p", "source-excerpt", source.excerpt));
+        item.appendChild(el("p", "source-excerpt", cleanExcerpt(source.excerpt)));
         list.appendChild(item);
       }
       sourcesSection.appendChild(list);
@@ -337,6 +355,9 @@
   function initChat() {
     const form = document.getElementById("chat-form");
     if (!form) return;
+    const reduceMotion = Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
     const messageInput = document.getElementById("message");
     const ticketInput = document.getElementById("ticket_id");
     const clientInput = document.getElementById("client_id");
@@ -409,7 +430,7 @@
       const pending = el("article", "message message-assistant message-pending");
       pending.appendChild(el("p", "message-text", "Traitement de la demande en cours…"));
       thread.appendChild(pending);
-      pending.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      pending.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
 
       submitButton.disabled = true;
       submitButton.textContent = "Envoi…";

@@ -27,7 +27,7 @@ AGENT_LABELS: dict[str, str] = {
 
 STATUS_LABELS: dict[str, str] = {
     "running": "En cours",
-    "waiting_approval": "En attente de validation",
+    "waiting_approval": "Attend un superviseur",
     "completed": "Terminée",
     "rejected": "Refusée par le superviseur",
     "refused": "Refusée",
@@ -66,7 +66,7 @@ STATUS_TONES: dict[str, str] = {
 }
 
 APPROVAL_STATUS_LABELS: dict[str, str] = {
-    "pending": "En attente",
+    "pending": "Attend un superviseur",
     "approved": "Approuvée",
     "rejected": "Refusée",
     "expired": "Expirée",

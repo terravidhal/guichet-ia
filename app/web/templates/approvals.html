@@ -1,13 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Approbations{% endblock %}
 {% block content %}
-<div class="page-heading">
+<header class="page-heading">
   <div>
-    <p class="eyebrow">Contrôle humain 4 yeux</p>
     <h1>File des approbations</h1>
     <p class="lead">Les remboursements, gestes commerciaux et déblocages de compte ne sont jamais exécutés sans validation. Vous validez ou refusez la proposition ; l'approbateur doit différer du demandeur.</p>
   </div>
-</div>
+</header>
 
 {% if notice_text %}
 <div class="alert alert-success" role="status">{{ notice_text }}</div>
@@ -16,25 +15,25 @@
 <div class="alert alert-danger" role="alert">{{ error_text }}</div>
 {% endif %}
 
-<section aria-labelledby="pending-title">
+<section class="section-block" aria-labelledby="pending-title">
   <div class="section-heading">
     <h2 id="pending-title">En attente de validation</h2>
-    <span class="count-pill">{{ pending | length }}</span>
+    <span class="count-pill{{ ' gold' if pending else '' }}">{{ pending | length }}</span>
   </div>
   {% if pending %}
   <div class="approval-list">
     {% for approval in pending %}
-    <article class="card approval-card" aria-labelledby="approval-title-{{ approval.id }}">
+    <article class="approval-item" aria-labelledby="approval-title-{{ approval.id }}">
       <header class="approval-header">
         <div>
           <h3 id="approval-title-{{ approval.id }}">{{ approval.action | approval_action_label(approval.proposed_args) }}</h3>
           <p class="meta-line">
-            Demandée le {{ approval.created_at | format_dt }}
+            Demandée le <time datetime="{{ approval.created_at.isoformat() }}">{{ approval.created_at | format_dt }}</time>
             {% if approval.requested_by_email %}par {{ approval.requested_by_email }}{% endif %}
             · expire le {{ approval.expires_at | format_dt }}
           </p>
         </div>
-        <span class="badge badge-warning">En attente</span>
+        <span class="badge badge-warning">Attend un superviseur</span>
       </header>
       <div class="approval-grid">
         <div>
@@ -44,8 +43,8 @@
         </div>
         <dl class="meta-dl">
           <div><dt>Action</dt><dd><code>{{ approval.action }}</code></dd></div>
-          <div><dt>Validations</dt><dd>{{ approval.approvals_received }} / {{ approval.required_approvals }}</dd></div>
-          {% if approval.ticket_id %}<div><dt>Ticket</dt><dd>{{ approval.ticket_id }}</dd></div>{% endif %}
+          <div><dt>Validations</dt><dd class="mono">{{ approval.approvals_received }} / {{ approval.required_approvals }}</dd></div>
+          {% if approval.ticket_id %}<div><dt>Ticket</dt><dd class="mono">{{ approval.ticket_id }}</dd></div>{% endif %}
           {% if approval.run_id %}<div><dt>Trace</dt><dd><a href="/ui/trace/{{ approval.run_id }}">Voir la demande d'origine</a></dd></div>{% endif %}
         </dl>
       </div>
@@ -57,60 +56,47 @@
         <label for="reason-{{ approval.id }}">Motif de la décision (optionnel)</label>
         <input id="reason-{{ approval.id }}" name="reason" type="text" maxlength="500" placeholder="Ex. : pièce justificative vérifiée">
         <div class="actions-row">
-          <button type="submit" name="decision" value="approved" class="btn btn-primary">Approuver et exécuter</button>
-          <button type="submit" name="decision" value="rejected" class="btn btn-danger">Refuser</button>
+          <button type="submit" name="decision" value="approved" class="btn gold">Approuver et exécuter</button>
+          <button type="submit" name="decision" value="rejected" class="btn danger">Refuser</button>
         </div>
       </form>
     </article>
     {% endfor %}
   </div>
   {% else %}
-  <div class="card">
-    <p class="empty-state">Aucune approbation en attente. La file est vide.</p>
-  </div>
+  <p class="empty-state">Aucune approbation en attente. La file est vide.</p>
   {% endif %}
 </section>
 
-<section class="history-section" aria-labelledby="history-title">
+<section class="section-block history-section" aria-labelledby="history-title">
   <div class="section-heading">
     <h2 id="history-title">Historique récent</h2>
     <span class="count-pill">{{ history | length }}</span>
   </div>
   {% if history %}
-  <div class="card">
-    <div class="table-scroll">
-      <table class="data-table stack-table">
-        <caption class="sr-only">Dernières décisions d'approbation</caption>
-        <thead>
-          <tr>
-            <th scope="col">Action</th>
-            <th scope="col">Statut</th>
-            <th scope="col">Demandeur</th>
-            <th scope="col">Décision</th>
-            <th scope="col">Motif</th>
-            <th scope="col">Trace</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for approval in history %}
-          <tr>
-            <td data-label="Action">{{ approval.action | approval_action_label(approval.proposed_args) }}</td>
-            <td data-label="Statut"><span class="badge badge-{{ approval.status | status_tone }}">{{ approval.status | approval_status_label }}</span></td>
-            <td data-label="Demandeur">{{ approval.requested_by_email or '—' }}</td>
-            <td data-label="Décision">
-              {% if approval.decided_at %}{{ approval.decided_at | format_dt_short }}{% else %}—{% endif %}
-              {% if approval.decided_by %}<span class="muted-text"> · {{ actor_labels.get(approval.decided_by, approval.decided_by[:8]) }}</span>{% endif %}
-            </td>
-            <td data-label="Motif">{{ approval.reason or '—' }}</td>
-            <td data-label="Trace">{% if approval.run_id %}<a href="/ui/trace/{{ approval.run_id }}">Voir la trace</a>{% else %}—{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+  <ul class="rows history-rows">
+    {% for approval in history %}
+    <li class="row history-row">
+      <div class="row-main history-main">
+        <strong class="row-title">{{ approval.action | approval_action_label(approval.proposed_args) }}</strong>
+        <span class="badge badge-{{ approval.status | status_tone }}">{{ approval.status | approval_status_label }}</span>
+        <p class="meta-line">
+          Demandeur : {{ approval.requested_by_email or '—' }}
+          {% if approval.decided_at %}
+          · Décision le <time datetime="{{ approval.decided_at.isoformat() }}">{{ approval.decided_at | format_dt_short }}</time>
+          {% if approval.decided_by %}par {{ actor_labels.get(approval.decided_by, approval.decided_by[:8]) }}{% endif %}
+          {% endif %}
+          {% if approval.reason %}· Motif : {{ approval.reason }}{% endif %}
+        </p>
+      </div>
+      <div class="row-side">
+        {% if approval.run_id %}<a class="row-link" href="/ui/trace/{{ approval.run_id }}">Voir la trace</a>{% else %}<span class="muted-text">—</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
   {% else %}
-  <div class="card"><p class="empty-state">Aucune décision enregistrée pour le moment.</p></div>
+  <p class="empty-state">Aucune décision enregistrée pour le moment.</p>
   {% endif %}
 </section>
 {% endblock %}

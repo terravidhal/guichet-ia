@@ -16,23 +16,25 @@ Décisions d'architecture (ADR) : [`docs/DECISIONS.md`](docs/DECISIONS.md) · Te
 
 ## Captures de la console interne
 
-Captures réelles générées par le test E2E Playwright (1440 px et 390 px) dans [`docs/captures/`](docs/captures/).
+Captures réelles générées avec Playwright (1440 × 900 et 390 × 844, thèmes clair et sombre)
+dans [`docs/captures/`](docs/captures/). Les fichiers `-light.png` et `-dark.png` correspondent
+aux deux thèmes.
 
 | Connexion | Guichet de demandes |
 |---|---|
-| [![Connexion](docs/captures/login-1440.png)](docs/captures/login-1440.png) | [![Guichet](docs/captures/chat-1440.png)](docs/captures/chat-1440.png) |
+| [![Connexion](docs/captures/login-1440-light.png)](docs/captures/login-1440-light.png) | [![Guichet](docs/captures/chat-1440-light.png)](docs/captures/chat-1440-light.png) |
 
 | File d'approbations | Trace d'une demande |
 |---|---|
-| [![Approbations](docs/captures/approvals-1440.png)](docs/captures/approvals-1440.png) | [![Trace](docs/captures/trace-1440.png)](docs/captures/trace-1440.png) |
+| [![Approbations](docs/captures/approvals-1440-light.png)](docs/captures/approvals-1440-light.png) | [![Trace](docs/captures/trace-1440-light.png)](docs/captures/trace-1440-light.png) |
 
 | Tableau de bord | Mobile (390 px) |
 |---|---|
-| [![Tableau de bord](docs/captures/dashboard-1440.png)](docs/captures/dashboard-1440.png) | [![Guichet mobile](docs/captures/chat-390.png)](docs/captures/chat-390.png) |
+| [![Tableau de bord](docs/captures/dashboard-1440-light.png)](docs/captures/dashboard-1440-light.png) | [![Guichet mobile](docs/captures/chat-390-light.png)](docs/captures/chat-390-light.png) |
 
 | Page publique À propos | Page publique À propos (mobile) |
 |---|---|
-| [![À propos](docs/captures/about-1440.png)](docs/captures/about-1440.png) | [![À propos mobile](docs/captures/about-390.png)](docs/captures/about-390.png) |
+| [![À propos](docs/captures/about-1440-light.png)](docs/captures/about-1440-light.png) | [![À propos mobile](docs/captures/about-390-light.png)](docs/captures/about-390-light.png) |
 
 ## Schéma d'architecture
 

@@ -1,40 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Tableau de bord{% endblock %}
 {% block content %}
-<div class="page-heading">
+<header class="page-heading">
   <div>
-    <p class="eyebrow">Pilotage de la démonstration</p>
     <h1>Tableau de bord</h1>
-    <p class="lead">Vue agrégée des demandes traitées par le guichet sur les {{ metrics.days }} derniers jours.</p>
+    <p class="lead">Demandes traitées par le guichet sur les {{ metrics.days }} derniers jours.</p>
   </div>
-  <nav class="period-nav" aria-label="Période d'analyse">
+  <nav class="seg" aria-label="Période d'analyse">
     {% for option in day_options %}
-    <a href="/ui/?days={{ option }}" class="period-link{{ ' is-active' if days == option else '' }}"{% if days == option %} aria-current="true"{% endif %}>{{ option }} j</a>
+    <a href="/ui/?days={{ option }}" class="{{ 'on' if days == option else '' }}"{% if days == option %} aria-current="true"{% endif %}>{{ option }} j</a>
     {% endfor %}
   </nav>
-</div>
+</header>
 
 {% if notice_text %}
 <div class="alert alert-success" role="status">{{ notice_text }}</div>
 {% endif %}
 
-<section class="stats-grid" aria-label="Indicateurs clés">
-  <article class="stat-card">
-    <p class="stat-label">Demandes reçues</p>
-    <p class="stat-value">{{ metrics.total_runs }}</p>
-    <p class="stat-detail">sur les {{ metrics.days }} derniers jours</p>
-  </article>
-  <article class="stat-card stat-card-accent">
-    <p class="stat-label">Part traitée sans humain</p>
-    <p class="stat-value">{{ "%.0f"|format(metrics.autonomous_share * 100) }}&nbsp;%</p>
-    <p class="stat-detail">{{ metrics.autonomous_runs }} / {{ metrics.total_runs }} demandes résolues sans approbation ni escalade</p>
-  </article>
-  <article class="stat-card">
-    <p class="stat-label">Approbations en attente</p>
-    <p class="stat-value">{{ metrics.pending_approvals }}</p>
-    <p class="stat-detail">
+<section class="ledger" aria-label="Indicateurs clés">
+  <div class="ledger-item">
+    <p class="ledger-label">Demandes reçues</p>
+    <p class="ledger-value mono">{{ metrics.total_runs }}</p>
+    <p class="ledger-note">sur les {{ metrics.days }} derniers jours</p>
+  </div>
+  <div class="ledger-item">
+    <p class="ledger-label">Part traitée sans humain</p>
+    <p class="ledger-value mono">{{ "%.0f"|format(metrics.autonomous_share * 100) }}<span class="unit">%</span></p>
+    <p class="ledger-note">{{ metrics.autonomous_runs }} / {{ metrics.total_runs }} demandes résolues sans approbation ni escalade</p>
+  </div>
+  <div class="ledger-item">
+    <p class="ledger-label">Approbations en attente</p>
+    <p class="ledger-value mono{{ ' gold' if metrics.pending_approvals else '' }}">{{ metrics.pending_approvals }}</p>
+    <p class="ledger-note">
       {% if metrics.pending_approvals and metrics.oldest_pending_at %}
-      La plus ancienne : {{ metrics.oldest_pending_at | format_dt_short }}
+      La plus ancienne : <span class="mono">{{ metrics.oldest_pending_at | format_dt_short }}</span>
       {% else %}
       Aucune action sensible en attente
       {% endif %}
@@ -42,24 +41,24 @@
       · <a href="/ui/approvals">Ouvrir la file</a>
       {% endif %}
     </p>
-  </article>
-  <article class="stat-card">
-    <p class="stat-label">Refus des garde-fous</p>
-    <p class="stat-value">{{ metrics.guardrail_refusals }}</p>
-    <p class="stat-detail">demandes hors sujet ou réponses bloquées (ancrage, sécurité)</p>
-  </article>
-  <article class="stat-card">
-    <p class="stat-label">Temps moyen</p>
-    <p class="stat-value stat-value-small">{{ metrics.avg_latency_ms | format_duration }}</p>
-    <p class="stat-detail">latence moyenne de bout en bout d'une demande</p>
-  </article>
+  </div>
+  <div class="ledger-item">
+    <p class="ledger-label">Refus des garde-fous</p>
+    <p class="ledger-value mono">{{ metrics.guardrail_refusals }}</p>
+    <p class="ledger-note">demandes hors sujet ou réponses bloquées (ancrage, sécurité)</p>
+  </div>
+  <div class="ledger-item">
+    <p class="ledger-label">Temps moyen</p>
+    <p class="ledger-value ledger-value-small mono">{{ metrics.avg_latency_ms | format_duration }}</p>
+    <p class="ledger-note">latence moyenne de bout en bout d'une demande</p>
+  </div>
 </section>
 
-<div class="dashboard-grid">
-  <section class="card" aria-labelledby="categories-title">
-    <div class="card-heading">
+<div class="dashboard-columns">
+  <section class="section-block" aria-labelledby="categories-title">
+    <div class="section-heading">
       <h2 id="categories-title">Demandes par catégorie</h2>
-      <span class="muted-text">{{ metrics.total_runs }} demande{% if metrics.total_runs != 1 %}s{% endif %}</span>
+      <span class="muted-text mono">{{ metrics.total_runs }} demande{% if metrics.total_runs != 1 %}s{% endif %}</span>
     </div>
     {% if metrics.categories %}
     <div class="table-scroll">
@@ -80,7 +79,7 @@
               <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width: {{ '%.1f'|format(item.share * 100) }}%"></span></span>
             </th>
             <td class="num">{{ item.count }}</td>
-            <td class="num">{{ "%.0f"|format(item.share * 100) }}&nbsp;%</td>
+            <td class="num">{{ "%.0f"|format(item.share * 100) }}<span class="unit">%</span></td>
           </tr>
           {% endfor %}
         </tbody>
@@ -90,7 +89,8 @@
     <p class="empty-state">Aucune demande enregistrée sur cette période.</p>
     {% endif %}
     {% if metrics.statuses %}
-    <div class="status-chips" aria-label="Répartition par statut">
+    <div class="badge-row status-line" aria-label="Répartition par statut">
+      <span class="muted-text">Statuts</span>
       {% for item in metrics.statuses %}
       <span class="badge badge-{{ item.status | status_tone }}">{{ item.label }} · {{ item.count }}</span>
       {% endfor %}
@@ -98,7 +98,7 @@
     {% endif %}
   </section>
 
-  <section class="card help-card" aria-labelledby="definitions-title">
+  <aside class="aside-notes" aria-labelledby="definitions-title">
     <h2 id="definitions-title">Lecture des indicateurs</h2>
     <dl class="definition-list">
       <div>
@@ -114,56 +114,46 @@
         <dd>Latence moyenne enregistrée dans <code>agent_runs.latency_ms</code> pour les demandes de la période.</dd>
       </div>
     </dl>
-  </section>
+  </aside>
 </div>
 
-<section class="card" aria-labelledby="recent-title">
-  <div class="card-heading">
+<section class="section-block" aria-labelledby="recent-title">
+  <div class="section-heading">
     <h2 id="recent-title">Demandes récentes</h2>
-    <a class="btn btn-secondary btn-small" href="/ui/chat">Nouvelle demande</a>
+    <a class="btn ghost sm" href="/ui/chat">Nouvelle demande</a>
   </div>
   {% if metrics.recent_runs %}
-  <div class="table-scroll">
-    <table class="data-table recent-table stack-table">
-      <caption class="sr-only">Douze dernières demandes avec accès à leur trace</caption>
-      <thead>
-        <tr>
-          <th scope="col">Date</th>
-          <th scope="col">Demande</th>
-          <th scope="col">Catégorie</th>
-          <th scope="col">Agent</th>
-          <th scope="col">Statut</th>
-          <th scope="col" class="num">Durée</th>
-          <th scope="col">Trace</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for run in metrics.recent_runs %}
-        <tr>
-          <td class="nowrap" data-label="Date">{{ run.created_at | format_dt_short }}</td>
-          <td class="message-cell" data-label="Demande">{{ run.request_excerpt }}</td>
-          <td data-label="Catégorie">{{ run.category_label }}</td>
-          <td data-label="Agent">{{ run.agent | agent_label }}</td>
-          <td data-label="Statut"><span class="badge badge-{{ run.status | status_tone }}">{{ run.status_label }}</span></td>
-          <td class="num nowrap" data-label="Durée">{{ run.latency_ms | format_duration }}</td>
-          <td data-label="Trace"><a href="/ui/trace/{{ run.id }}">Voir la trace<span class="sr-only"> de {{ run.request_excerpt }}</span></a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <ul class="rows recent-rows">
+    {% for run in metrics.recent_runs %}
+    <li class="row recent-row">
+      <div class="row-main recent-main">
+        <p class="recent-request">{{ run.request_excerpt }}</p>
+        <p class="meta-line">
+          <time datetime="{{ run.created_at.isoformat() }}">{{ run.created_at | format_dt_short }}</time>
+          · {{ run.category_label }}
+          · {{ run.agent | agent_label }}
+          · <span class="mono">{{ run.latency_ms | format_duration }}</span>
+        </p>
+      </div>
+      <div class="row-side">
+        <span class="badge badge-{{ run.status | status_tone }}">{{ run.status_label }}</span>
+        <a class="row-link" href="/ui/trace/{{ run.id }}">Voir la trace<span class="sr-only"> de {{ run.request_excerpt }}</span></a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
   {% else %}
   <p class="empty-state">Aucune demande pour l'instant. <a href="/ui/chat">Déposer une première demande</a>.</p>
   {% endif %}
 </section>
 
 {% if can_admin %}
-<section class="card admin-card" aria-labelledby="admin-title">
+<section class="section-block admin-section" aria-labelledby="admin-title">
   <h2 id="admin-title">Administration de la démo</h2>
   <p class="muted-text">Réservé à l'administrateur : efface l'activité de démonstration (conversations, traces, approbations, tickets et paiements créés) puis recharge les données de départ. Une trace d'audit est conservée.</p>
   <form method="post" action="/ui/admin/reset-demo" class="actions-row">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="btn btn-danger">Remettre la démo à zéro</button>
+    <button type="submit" class="btn danger">Remettre la démo à zéro</button>
   </form>
 </section>
 {% endif %}

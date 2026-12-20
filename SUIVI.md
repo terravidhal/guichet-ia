@@ -1162,3 +1162,83 @@
 - **Polices** : sous-ensemble latin uniquement (suffisant pour le français) ; les fichiers
   proviennent des woff2 officiels Google Fonts et restent sous SIL OFL 1.1.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape style 2 : autres pages au style TerraVidhal UI
+
+### Fait
+
+- **Pages refaites en registre interne** (dense, calme, sans cartes ni sur-titres) :
+  - **Tableau de bord** : ligne de chiffres clés en texte et Geist Mono séparée par des filets
+    (`.ledger`), contrôle segmenté `.seg` pour 7/30/90/365 jours, tableau des catégories, lecture
+    des indicateurs en marge, demandes récentes en lignes `.row` avec lien de trace, bloc
+    d'administration de la démo sans carte.
+  - **Guichet** : conversation en lignes séparées par des filets, sources citées uniquement (les
+    sources réellement citées, extraits Markdown nettoyés côté JS), liste numérotée sous la
+    réponse, badges d'agent et de statut discrets, zone de saisie collée en bas (`position:
+    sticky`, filet `.rule`), exemples dans l'état vide, libellés et noms de champs conservés.
+  - **Approbations** : file et historique en lignes `.row`/`.approval-item` (plus de cartes),
+    compteur d'attente doré, badge « Attend un superviseur » doré, arguments JSON et empreinte
+    SHA-256, bouton « Approuver et exécuter » en or plein (contraste 5,68:1 en clair, 9,70:1 en
+    sombre), refus en contour de danger.
+  - **Trace** : résumé en lignes et blocs texte, actions et identifiants en Geist Mono, validation
+    humaine avec badge doré, chronologie des étapes conservée (`.timeline-item`,
+    `.duration-badge`), détails expurgés repliables.
+  - **Document** : en-tête sans sur-titre, identifiant, version et date en mono, article sans
+    carte, tableaux défilants horizontalement sur mobile (`min-width: 520px` dans `.table-scroll`).
+  - **À propos** : présentation courte, six lignes en liste ordonnée, schéma du parcours sur une
+    rangée de six étapes avec flèches en 1440 px (grille 3 colonnes sous 900 px, 1 colonne sous
+    640 px), étape « Contrôle humain » soulignée en or, dépôt GitHub en bouton fantôme.
+  - **Erreur** : bloc sobre centré sur la largeur utile, code en mono, actions en pilule.
+- **Couleurs et états** : l'or reste réservé exclusivement à la validation humaine (badge
+  « Attend un superviseur », compteur d'approbations en attente, bouton d'approbation, étape
+  d'approbation dans la trace et encart du chat) ; le bleu `--accent` sert aux liens, au focus
+  visible, aux barres de catégories et à l'état « information ». Les statuts gardent toujours un
+  libellé texte en plus de la couleur. Libellés `waiting_approval` et `pending` harmonisés en
+  « Attend un superviseur » (`labels.py`, `app.js`) et tests E2E mis à jour en conséquence.
+- **JS** (`app/web/static/app.js`) : suppression de la classe `card` des messages, nettoyage des
+  extraits de sources (titres Markdown, tableaux en lignes, gras, backticks), filtrage sur les
+  sources citées, titre « Sources citées », défilement respectant `prefers-reduced-motion`, aucun
+  `innerHTML`. Le focus programmatique de la réponse ne dessine plus de grand cadre.
+- **CSS** (`app/web/static/app.css`) : feuille remise à plat autour des jetons `light-dark()`,
+  polices locales (`@font-face`, `font-display: swap`), boutons pilule `.btn`/`.solid`/`.ghost`/
+  `.gold`/`.danger`, `.seg`, `.ledger`, `.rule` avec « + » contenus dans le cadre (plus aucun
+  débordement horizontal à 390 px, `scrollWidth = 390`), lignes responsives, en-tête collant
+  60 px, pied de page à filet, focus visible `--accent`, `prefers-reduced-motion`. Aucun appel
+  Google Fonts ni CDN ; polices et licences SIL OFL 1.1 déjà présentes dans
+  `app/web/static/fonts/LICENCES.txt` (Cal Sans, Geist, Geist Mono).
+- **Captures** : les 12 anciennes captures sont supprimées et remplacées par **24 captures**
+  (`docs/captures/{login,chat,approvals,trace,dashboard,about}-{1440,390}-{light,dark}.png`),
+  générées en mode démo avec le compte agent (question sourcée + demande de remboursement en
+  attente), le compte superviseur (file d'approbations et trace) et la page publique À propos.
+  `README.md` pointe vers les nouveaux noms `-light.png`. La page document a été contrôlée
+  séparément (1440 et 390).
+- **Tests** : `tests/e2e/test_ui_playwright.py` mis à jour (libellé « Attend un superviseur »,
+  `article.approval-item`, noms de captures `-light.png`, viewport 1440 × 900, capture pleine page
+  du chat avec composeur remis dans le flux pour éviter l'artefact de capture).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests` → `Success: no issues found in 93 source files`
+- `timeout 600 .venv/bin/pytest -q` → suite complète verte (1 test E2E ignoré sans `RUN_E2E=1`).
+- `timeout 300 env RUN_E2E=1 .venv/bin/pytest tests/e2e -m e2e -x -q` → `1 passed`.
+- `node --check app/web/static/app.js` → syntaxe valide.
+- Contrôle Playwright à 390 px : `document.documentElement.scrollWidth = 390` sur connexion,
+  à-propos, tableau de bord, guichet, approbations, trace et document ; largeurs des 24 captures
+  vérifiées (1440 px ou 390 px).
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code ou les
+  captures.
+
+### Limites, raccourcis et points à connaître
+
+- **Référence TerraVidhal UI** : les fichiers du dépôt voisin `terravidhalui` n'étaient pas
+  accessibles depuis cet environnement (règle d'accès externe) ; la refonte s'appuie sur le socle
+  TerraVidhal UI déjà repris à l'étape précédente (variables `:root` exactes, polices, `.frame`,
+  `.rule`, `.btn`, `.seg`, en-tête et pied de page), conservé à l'identique.
+- **Captures du chat** : pour la capture pleine page, le composeur collant est remis dans le flux
+  afin d'éviter que Playwright ne le superpose au contenu ; en usage réel, `position: sticky`
+  reste bien collé en bas du viewport (vérifié par capture viewport séparée).
+- **Document** : les tableaux larges du corpus défilent horizontalement dans leur conteneur sur
+  mobile plutôt que de casser la page ; aucune capture publiée pour cette page (hors liste
+  demandée), contrôle visuel effectué à 1440 et 390 px.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

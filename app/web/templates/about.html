@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 {% block title %}À propos{% endblock %}
 {% block content %}
-<div class="page-heading">
+<header class="page-heading">
   <div>
-    <p class="eyebrow">Projet vitrine Développeur IA</p>
     <h1>Guichet IA en six lignes</h1>
     <p class="lead">Assistant interne fictif de PariDemo, opérateur de paris hippiques et sportifs d'Afrique centrale : chaque demande est classée, routée vers le bon agent, répondue avec des sources vérifiables et tracée.</p>
   </div>
   <div class="actions-row">
-    <a class="btn btn-primary" href="/ui/login">Ouvrir la démo</a>
+    <a class="btn solid" href="/ui/login">Ouvrir la démo</a>
   </div>
-</div>
+</header>
 
-<section class="card" aria-labelledby="six-lines-title">
+<section class="section-block" aria-labelledby="six-lines-title">
   <h2 id="six-lines-title">Ce que montre le projet</h2>
   <ol class="about-lines">
     <li>Un guichet interne fictif pour PariDemo (opérateur de paris d'Afrique centrale) : une demande client est classée et routée vers le bon agent IA.</li>
@@ -24,11 +23,11 @@
   </ol>
 </section>
 
-<section class="card" aria-labelledby="schema-title">
+<section class="section-block" aria-labelledby="schema-title">
   <h2 id="schema-title">Schéma du parcours d'une demande</h2>
   <figure class="about-schema">
     <div class="schema-flow" role="img" aria-label="Demande déposée par un conseiller, filtrage des garde-fous et routage LangGraph, recherche RAG hybride et outils Pydantic, validation humaine pour les actions sensibles, réponse sourcée et journal d'audit chaîné.">
-      <div class="schema-box schema-box-client">
+      <div class="schema-box">
         <strong>Demande interne</strong>
         <span>Conseiller, agence ou API</span>
       </div>
@@ -43,7 +42,7 @@
         <span>Routeur puis agent spécialisé</span>
       </div>
       <span class="schema-arrow" aria-hidden="true">→</span>
-      <div class="schema-box schema-box-split">
+      <div class="schema-box">
         <strong>RAG + outils</strong>
         <span>pgvector, citations, outils Pydantic</span>
       </div>
@@ -53,19 +52,19 @@
         <span>4 yeux si action sensible</span>
       </div>
       <span class="schema-arrow" aria-hidden="true">→</span>
-      <div class="schema-box schema-box-result">
+      <div class="schema-box">
         <strong>Réponse + audit</strong>
         <span>Sources vérifiées, chaîne SHA-256</span>
       </div>
     </div>
-    <figcaption id="schema-caption">Chaque étape est mesurée, auditée et sans état en mémoire d'instance ; PostgreSQL et Redis portent tout l'état partagé.</figcaption>
+    <figcaption>Chaque étape est mesurée, auditée et sans état en mémoire d'instance ; PostgreSQL et Redis portent tout l'état partagé.</figcaption>
   </figure>
 </section>
 
-<section class="card about-repo" aria-labelledby="repo-title">
+<section class="section-block about-repo" aria-labelledby="repo-title">
   <h2 id="repo-title">Code et documentation</h2>
   <p>Le dépôt contient le code, les 17 documents fictifs du corpus, les tests, les évaluations, les captures et les guides de compréhension.</p>
-  <p><a class="btn btn-secondary" href="https://github.com/terravidhal/guichet-ia" target="_blank" rel="noopener noreferrer">Voir le dépôt GitHub</a></p>
+  <p><a class="btn ghost" href="https://github.com/terravidhal/guichet-ia" target="_blank" rel="noopener noreferrer">Voir le dépôt GitHub</a></p>
   <p class="muted-text">Adresse du dépôt : <code>https://github.com/terravidhal/guichet-ia</code></p>
 </section>
 {% endblock %}

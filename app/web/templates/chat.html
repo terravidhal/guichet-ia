@@ -1,47 +1,50 @@
 {% extends "base.html" %}
 {% block title %}Guichet de demandes{% endblock %}
 {% block content %}
-<div class="page-heading">
+<header class="page-heading chat-heading">
   <div>
-    <p class="eyebrow">Question ou demande client</p>
     <h1>Guichet de demandes</h1>
     <p class="lead">Décrivez la question ou la demande du client. Le guichet choisit l'agent compétent, répond avec ses sources et propose les actions sensibles à la validation d'un superviseur.</p>
   </div>
+</header>
+
+<div class="chat-shell">
+  <section id="conversation" class="chat-thread" aria-label="Conversation avec le guichet" aria-live="polite">
+    <div id="chat-empty" class="empty-chat">
+      <p class="empty-state">Aucune demande dans cette conversation. Posez une question ou choisissez un exemple ci-dessous.</p>
+      <div class="example-row" aria-label="Exemples de demandes">
+        <span class="muted-text">Exemples :</span>
+        <button type="button" class="chip-button example-question" data-example="Quels sont les horaires des agences le samedi ?">Horaires des agences</button>
+        <button type="button" class="chip-button example-question" data-example="Le client C-000105 a présenté son ticket de 25 000 FCFA dont le cheval est non-partant. Peut-on rembourser les 25 000 FCFA ?" data-ticket="T-2026-0046">Remboursement 25 000 FCFA</button>
+        <button type="button" class="chip-button example-question" data-example="Quelle est la capitale de l'Australie ?">Hors sujet</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chat-composer rule" aria-labelledby="compose-title">
+    <h2 id="compose-title" class="sr-only">Nouvelle demande</h2>
+    <div id="chat-error" class="alert alert-danger" role="alert" hidden></div>
+    <form id="chat-form" class="compose-form" novalidate>
+      <div class="compose-message">
+        <label for="message">Message destiné au guichet</label>
+        <textarea id="message" name="message" rows="2" maxlength="4000" required placeholder="Ex. : Quels sont les horaires des agences le samedi ?"></textarea>
+      </div>
+      <div class="compose-row">
+        <div class="field">
+          <label for="ticket_id">N° de ticket (optionnel)</label>
+          <input id="ticket_id" name="ticket_id" type="text" maxlength="30" autocomplete="off" placeholder="T-2026-0046">
+        </div>
+        <div class="field">
+          <label for="client_id">N° de client (optionnel)</label>
+          <input id="client_id" name="client_id" type="text" maxlength="20" autocomplete="off" placeholder="C-000105">
+        </div>
+        <div class="compose-actions">
+          <button id="chat-submit" type="submit" class="btn solid">Envoyer la demande</button>
+          <button id="new-conversation-btn" type="button" class="btn ghost" hidden>Nouvelle conversation</button>
+        </div>
+      </div>
+    </form>
+    <p id="chat-status" class="sr-only" role="status" aria-live="polite"></p>
+  </section>
 </div>
-
-<section class="card chat-compose" aria-labelledby="compose-title">
-  <h2 id="compose-title" class="sr-only">Nouvelle demande</h2>
-  <form id="chat-form" class="stack-form" novalidate>
-    <label for="message">Message destiné au guichet</label>
-    <textarea id="message" name="message" rows="4" maxlength="4000" required placeholder="Ex. : Un client a gagné 760 000 FCFA brut pour 10 000 FCFA de mise, quand reçoit-il son argent ?"></textarea>
-    <div class="context-grid">
-      <div>
-        <label for="ticket_id">N° de ticket (optionnel)</label>
-        <input id="ticket_id" name="ticket_id" type="text" maxlength="30" autocomplete="off" placeholder="T-2026-0046">
-      </div>
-      <div>
-        <label for="client_id">N° de client (optionnel)</label>
-        <input id="client_id" name="client_id" type="text" maxlength="20" autocomplete="off" placeholder="C-000105">
-      </div>
-    </div>
-    <div class="example-row" aria-label="Exemples de demandes">
-      <span class="muted-text">Exemples :</span>
-      <button type="button" class="chip-button example-question" data-example="Quels sont les horaires des agences le samedi ?">Horaires des agences</button>
-      <button type="button" class="chip-button example-question" data-example="Le client C-000105 a présenté son ticket de 25 000 FCFA dont le cheval est non-partant. Peut-on rembourser les 25 000 FCFA ?" data-ticket="T-2026-0046">Remboursement 25 000 FCFA</button>
-      <button type="button" class="chip-button example-question" data-example="Quelle est la capitale de l'Australie ?">Hors sujet</button>
-    </div>
-    <div class="actions-row">
-      <button id="chat-submit" type="submit" class="btn btn-primary">Envoyer la demande</button>
-      <button id="new-conversation-btn" type="button" class="btn btn-secondary" hidden>Nouvelle conversation</button>
-    </div>
-  </form>
-  <p id="chat-status" class="sr-only" role="status" aria-live="polite"></p>
-  <div id="chat-error" class="alert alert-danger" role="alert" hidden></div>
-</section>
-
-<section id="conversation" class="chat-thread" aria-label="Conversation avec le guichet" aria-live="polite">
-  <div id="chat-empty" class="card empty-chat">
-    <p class="empty-state">Aucune demande dans cette conversation. Posez une question ou choisissez un exemple ci-dessus.</p>
-  </div>
-</section>
 {% endblock %}

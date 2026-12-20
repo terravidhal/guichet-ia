@@ -164,6 +164,8 @@ def e2e_base_url(test_settings: Settings) -> Iterator[str]:
 
 def _screenshot(page: Page, name: str) -> None:
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.add_style_tag(content=".chat-composer { position: static !important; }")
     page.screenshot(path=str(CAPTURES_DIR / name), full_page=True)
 
 
@@ -205,24 +207,24 @@ def test_web_console_playwright_flow_and_captures(
             login_page.keyboard.press("Tab")
             expect(login_page.locator(".skip-link")).to_be_focused()
             login_page.locator("h1").click()
-            _screenshot(login_page, "login-1440.png")
+            _screenshot(login_page, "login-1440-light.png")
             login_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(login_page)
-            _screenshot(login_page, "login-390.png")
+            _screenshot(login_page, "login-390-light.png")
             login_page.set_viewport_size({"width": 1440, "height": 900})
             login_page.goto(f"{e2e_base_url}/a-propos")
             expect(
                 login_page.get_by_role("heading", name="Guichet IA en six lignes")
             ).to_be_visible()
             expect(login_page.locator(".schema-flow")).to_be_visible()
-            _screenshot(login_page, "about-1440.png")
+            _screenshot(login_page, "about-1440-light.png")
             login_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(login_page)
-            _screenshot(login_page, "about-390.png")
+            _screenshot(login_page, "about-390-light.png")
             anonymous_context.close()
 
             agent_context: BrowserContext = browser.new_context(
-                viewport={"width": 1440, "height": 1000}
+                viewport={"width": 1440, "height": 900}
             )
             page = agent_context.new_page()
             _login(
@@ -251,11 +253,11 @@ def test_web_console_playwright_flow_and_captures(
             trace_href_source = faq_card.locator(".trace-link").get_attribute("href")
             assert trace_href_source and trace_href_source.startswith("/ui/trace/")
 
-            _screenshot(page, "chat-1440.png")
+            _screenshot(page, "chat-1440-light.png")
             page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(page)
-            _screenshot(page, "chat-390.png")
-            page.set_viewport_size({"width": 1440, "height": 1000})
+            _screenshot(page, "chat-390-light.png")
+            page.set_viewport_size({"width": 1440, "height": 900})
 
             # Clicking a cited source opens the corpus document at the section anchor.
             page.goto(f"{e2e_base_url}{source_href}")
@@ -286,7 +288,7 @@ def test_web_console_playwright_flow_and_captures(
             expect(approval_card).to_be_visible(timeout=30000)
             expect(approval_card).to_contain_text("Validation humaine requise")
             expect(approval_card.locator(".badge-warning").first).to_have_text(
-                "En attente de validation"
+                "Attend un superviseur"
             )
             run_href = approval_card.locator(".trace-link").get_attribute("href")
             assert run_href and run_href.startswith("/ui/trace/")
@@ -298,15 +300,15 @@ def test_web_console_playwright_flow_and_captures(
             expect(page.get_by_role("heading", name="Demandes par catégorie")).to_be_visible()
             expect(page.get_by_text("Information documentaire").first).to_be_visible()
             expect(page.get_by_text("Paiements et gains").first).to_be_visible()
-            _screenshot(page, "dashboard-1440.png")
+            _screenshot(page, "dashboard-1440-light.png")
             page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(page)
-            _screenshot(page, "dashboard-390.png")
+            _screenshot(page, "dashboard-390-light.png")
             agent_context.close()
 
             # Supervisor reviews the queue and approves the pending refund.
             supervisor_context = browser.new_context(
-                viewport={"width": 1440, "height": 1000}
+                viewport={"width": 1440, "height": 900}
             )
             supervisor_page = supervisor_context.new_page()
             _login(
@@ -320,15 +322,15 @@ def test_web_console_playwright_flow_and_captures(
                 supervisor_page.get_by_role("heading", name="File des approbations")
             ).to_be_visible()
             pending_card = supervisor_page.locator(
-                "article.approval-card", has_text="Remboursement de 25 000 FCFA"
+                "article.approval-item", has_text="Remboursement de 25 000 FCFA"
             )
             expect(pending_card).to_have_count(1)
             expect(pending_card).to_contain_text("agent@paridemo.test")
-            _screenshot(supervisor_page, "approvals-1440.png")
+            _screenshot(supervisor_page, "approvals-1440-light.png")
             supervisor_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(supervisor_page)
-            _screenshot(supervisor_page, "approvals-390.png")
-            supervisor_page.set_viewport_size({"width": 1440, "height": 1000})
+            _screenshot(supervisor_page, "approvals-390-light.png")
+            supervisor_page.set_viewport_size({"width": 1440, "height": 900})
 
             pending_card.get_by_label("Motif de la décision (optionnel)").fill(
                 "Pièce justificative contrôlée"
@@ -345,10 +347,10 @@ def test_web_console_playwright_flow_and_captures(
                 supervisor_page.get_by_text("Exécution de l'action approuvée")
             ).to_be_visible()
             trace_url = supervisor_page.url
-            _screenshot(supervisor_page, "trace-1440.png")
+            _screenshot(supervisor_page, "trace-1440-light.png")
             supervisor_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(supervisor_page)
-            _screenshot(supervisor_page, "trace-390.png")
+            _screenshot(supervisor_page, "trace-390-light.png")
 
             # Replaying the direct approval URL shows the decision and executed step.
             supervisor_page.goto(trace_url)
@@ -358,18 +360,18 @@ def test_web_console_playwright_flow_and_captures(
             browser.close()
 
     expected_captures = {
-        "login-1440.png",
-        "login-390.png",
-        "dashboard-1440.png",
-        "dashboard-390.png",
-        "chat-1440.png",
-        "chat-390.png",
-        "approvals-1440.png",
-        "approvals-390.png",
-        "trace-1440.png",
-        "trace-390.png",
-        "about-1440.png",
-        "about-390.png",
+        "login-1440-light.png",
+        "login-390-light.png",
+        "dashboard-1440-light.png",
+        "dashboard-390-light.png",
+        "chat-1440-light.png",
+        "chat-390-light.png",
+        "approvals-1440-light.png",
+        "approvals-390-light.png",
+        "trace-1440-light.png",
+        "trace-390-light.png",
+        "about-1440-light.png",
+        "about-390-light.png",
     }
     present = {path.name for path in CAPTURES_DIR.glob("*.png")}
     assert expected_captures.issubset(present)
