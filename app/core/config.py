@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import Field, SecretStr, model_validator
@@ -30,9 +31,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
 
-    database_url: str = (
-        "postgresql+asyncpg://guichet:guichet@localhost:5432/guichet_ia"
-    )
+    database_url: str = "postgresql+asyncpg://guichet:guichet@localhost:5432/guichet_ia"
     db_pool_size: int = 8
     db_max_overflow: int = 12
     db_pool_timeout_seconds: float = 30.0
@@ -75,6 +74,10 @@ class Settings(BaseSettings):
     llm_backoff_base_seconds: float = 0.5
     llm_backoff_max_seconds: float = 4.0
     llm_max_output_tokens: int = Field(default=1200, ge=800)
+    # Reasoning models think before answering: 7-12 s per call on the free tier,
+    # 0.4 s with thinking switched off, same routing. "off"/"low" go out as
+    # OpenRouter's reasoning field; "default" sends nothing (other providers).
+    llm_reasoning: Literal["default", "off", "low"] = "off"
     llm_daily_quota: int = Field(default=200, ge=1)
     llm_user_daily_quota: int = Field(default=50, ge=1)
     llm_fallback_base_url: str = ""
@@ -119,9 +122,7 @@ class Settings(BaseSettings):
     metrics_enabled: bool = True
     metrics_path: str = "/metrics"
     metrics_token: SecretStr = SecretStr("")
-    metrics_allowed_networks: str = (
-        "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
-    )
+    metrics_allowed_networks: str = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
     console_enabled: bool = True
     public_demo: bool = True
@@ -139,9 +140,7 @@ class Settings(BaseSettings):
         if self.app_env.lower() == "production":
             secret = self.auth_jwt_secret.get_secret_value()
             if secret.startswith("change-me") or len(secret) < 32:
-                raise ValueError(
-                    "AUTH_JWT_SECRET must be set to a strong secret in production"
-                )
+                raise ValueError("AUTH_JWT_SECRET must be set to a strong secret in production")
         return self
 
     @property

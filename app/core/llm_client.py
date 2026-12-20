@@ -30,9 +30,7 @@ logger = logging.getLogger(__name__)
 MIN_OUTPUT_TOKENS = 800
 EMPTY_RETRY_MAX_TOKENS = 4096
 
-REASONING_BLOCK_RE = re.compile(
-    r"<(think|thinking|reasoning)>.*?</\1>", re.IGNORECASE | re.DOTALL
-)
+REASONING_BLOCK_RE = re.compile(r"<(think|thinking|reasoning)>.*?</\1>", re.IGNORECASE | re.DOTALL)
 SPECIAL_REASONING_RE = re.compile(
     r"<\|(?:reasoning|thinking)[^|]*\|>.*?<\|/(?:reasoning|thinking)[^|]*\|>",
     re.IGNORECASE | re.DOTALL,
@@ -243,9 +241,7 @@ class LLMClient:
             model=settings.llm_model,
         )
         fallback_base = settings.llm_fallback_base_url.strip() or primary.base_url
-        fallback_key = (
-            settings.llm_fallback_api_key.get_secret_value().strip() or primary_key
-        )
+        fallback_key = settings.llm_fallback_api_key.get_secret_value().strip() or primary_key
         fallback_model = settings.llm_fallback_model.strip()
         targets = [primary]
         if fallback_model and (fallback_base or fallback_key):
@@ -264,9 +260,7 @@ class LLMClient:
             return
         now = self._clock()
         day = now.strftime("%Y-%m-%d")
-        next_day = (now + timedelta(days=1)).replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
+        next_day = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         ttl = max(60, int((next_day - now).total_seconds()) + 3600)
         subject = actor_id or "anonymous"
         keys = (
@@ -283,9 +277,7 @@ class LLMClient:
                 str(ttl),
             )
         except Exception as exc:
-            logger.warning(
-                "llm_quota_backend_failed", extra={"error_type": type(exc).__name__}
-            )
+            logger.warning("llm_quota_backend_failed", extra={"error_type": type(exc).__name__})
             raise LLMUnavailableError("Quota backend unavailable") from exc
         result = cast(list[object], result_raw)
         allowed = int(cast(int, result[0])) == 1
@@ -332,9 +324,7 @@ class LLMClient:
                         "error_type": type(exc).__name__,
                     },
                 )
-        raise LLMUnavailableError(
-            "All LLM providers failed (" + ", ".join(errors) + ")"
-        )
+        raise LLMUnavailableError("All LLM providers failed (" + ", ".join(errors) + ")")
 
     async def _complete_target(
         self,
@@ -355,12 +345,15 @@ class LLMClient:
             payload: dict[str, Any] = {
                 "model": target.model,
                 "messages": [
-                    {"role": message["role"], "content": message["content"]}
-                    for message in messages
+                    {"role": message["role"], "content": message["content"]} for message in messages
                 ],
                 "temperature": temperature,
                 "max_tokens": current_max_tokens,
             }
+            if settings.llm_reasoning == "off":
+                payload["reasoning"] = {"enabled": False}
+            elif settings.llm_reasoning == "low":
+                payload["reasoning"] = {"effort": "low"}
             if response_format is not None:
                 payload["response_format"] = response_format
             if tools:
@@ -405,17 +398,13 @@ class LLMClient:
                         return parsed
                     last_error = LLMEmptyContentError("Empty or invalid LLM response")
                     retryable = True
-                    current_max_tokens = min(
-                        EMPTY_RETRY_MAX_TOKENS, current_max_tokens * 2
-                    )
+                    current_max_tokens = min(EMPTY_RETRY_MAX_TOKENS, current_max_tokens * 2)
                 elif status_code == 429:
                     last_error = LLMUnavailableError("Rate limited by LLM provider")
                     retryable = True
                     retry_after = _parse_retry_after(response.headers)
                 elif 500 <= status_code <= 599:
-                    last_error = LLMUnavailableError(
-                        f"LLM provider server error ({status_code})"
-                    )
+                    last_error = LLMUnavailableError(f"LLM provider server error ({status_code})")
                     retryable = True
                 else:
                     last_error = LLMUnavailableError(
@@ -454,18 +443,12 @@ class LLMClient:
         output_tokens = 0
         if isinstance(usage, dict):
             usage_map = cast(dict[str, Any], usage)
-            input_tokens = int(
-                usage_map.get("prompt_tokens") or usage_map.get("input_tokens") or 0
-            )
+            input_tokens = int(usage_map.get("prompt_tokens") or usage_map.get("input_tokens") or 0)
             output_tokens = int(
-                usage_map.get("completion_tokens")
-                or usage_map.get("output_tokens")
-                or 0
+                usage_map.get("completion_tokens") or usage_map.get("output_tokens") or 0
             )
         if input_tokens == 0:
-            input_tokens = estimate_tokens(
-                "\n".join(message["content"] for message in messages)
-            )
+            input_tokens = estimate_tokens("\n".join(message["content"] for message in messages))
         if output_tokens == 0:
             output_tokens = estimate_tokens(content or json.dumps(tool_calls))
         return LLMResponse(
