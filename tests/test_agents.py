@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import date
+from typing import Any
 
 import httpx
 import pytest
@@ -410,9 +411,7 @@ async def test_rejected_proposal_executes_nothing(
         assert decision_body["chat"]["status"] == "rejected"
         assert "refusée" in decision_body["chat"]["answer"]
         payment_count = await db_session.scalar(
-            select(func.count())
-            .select_from(Payment)
-            .where(Payment.client_id == temp_id)
+            select(func.count()).select_from(Payment).where(Payment.client_id == temp_id)
         )
         assert int(payment_count or 0) == 0
     finally:
@@ -453,9 +452,7 @@ async def test_self_approval_and_missing_scope_are_forbidden(
         assert self_decision.status_code == 403
         assert "demandeur" in self_decision.json()["detail"]
 
-        supervisor_only = await _supervisor_headers(
-            client, test_settings, scope="superviseur"
-        )
+        supervisor_only = await _supervisor_headers(client, test_settings, scope="superviseur")
         scope_decision = await client.post(
             f"/approvals/{approval_id}/decision",
             headers=supervisor_only,
@@ -491,9 +488,7 @@ async def test_tools_validation_scopes_and_idempotency(
     db_session: AsyncSession,
     test_settings: Settings,
 ) -> None:
-    registry = ToolRegistry(
-        test_settings, app.state.session_factory, app.state.redis
-    )
+    registry = ToolRegistry(test_settings, app.state.session_factory, app.state.redis)
     temp_id = await _temp_client(app)
     try:
         actor = _actor()
@@ -552,9 +547,7 @@ async def test_tools_validation_scopes_and_idempotency(
                 idempotency_key=f"test:{uuid.uuid4()}",
             )
 
-        wrong_profile_ctx = ToolContext(
-            actor=actor, trace_id=uuid.uuid4().hex, agent="agent_faq"
-        )
+        wrong_profile_ctx = ToolContext(actor=actor, trace_id=uuid.uuid4().hex, agent="agent_faq")
         with pytest.raises(ToolPermissionError):
             await registry.execute(
                 "search_client",
@@ -609,9 +602,7 @@ async def test_tools_validation_scopes_and_idempotency(
         assert replayed.reused is True
         assert replayed.result["ticket"]["id"] == ticket_id
         ticket_count = await db_session.scalar(
-            select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.client_id == temp_id)
+            select(func.count()).select_from(Ticket).where(Ticket.client_id == temp_id)
         )
         assert int(ticket_count or 0) == 1
         with pytest.raises(ToolIdempotencyConflictError):
@@ -648,9 +639,7 @@ async def test_tools_validation_scopes_and_idempotency(
                 idempotency_key=f"test:{uuid.uuid4()}",
             )
         payment_count = await db_session.scalar(
-            select(func.count())
-            .select_from(Payment)
-            .where(Payment.client_id == temp_id)
+            select(func.count()).select_from(Payment).where(Payment.client_id == temp_id)
         )
         assert int(payment_count or 0) == 0
     finally:
@@ -670,9 +659,7 @@ async def test_auto_exclusion_is_immediate_and_early_lift_is_refused(
             "/chat",
             headers=headers,
             json={
-                "message": (
-                    f"Le client {temp_id} demande une auto-exclusion de 7 jours."
-                ),
+                "message": (f"Le client {temp_id} demande une auto-exclusion de 7 jours."),
                 "client_id": temp_id,
             },
         )
@@ -682,8 +669,7 @@ async def test_auto_exclusion_is_immediate_and_early_lift_is_refused(
         assert body["category"] == "jeu_responsable"
         assert body["agent"] == "agent_jeu_responsable"
         assert any(
-            action["tool"] == "activate_auto_exclusion"
-            and action["status"] == "ok"
+            action["tool"] == "activate_auto_exclusion" and action["status"] == "ok"
             for action in body["actions"]
         )
         db_session.expire_all()
@@ -708,13 +694,10 @@ async def test_auto_exclusion_is_immediate_and_early_lift_is_refused(
         assert lift_body["status"] == "refused"
         assert "irrévocable" in lift_body["answer"]
         assert not any(
-            action["tool"] == "activate_auto_exclusion"
-            for action in lift_body["actions"]
+            action["tool"] == "activate_auto_exclusion" for action in lift_body["actions"]
         )
         count = await db_session.scalar(
-            select(func.count())
-            .select_from(Payment)
-            .where(Payment.client_id == temp_id)
+            select(func.count()).select_from(Payment).where(Payment.client_id == temp_id)
         )
         assert int(count or 0) == 0
     finally:
@@ -746,9 +729,7 @@ async def test_prompt_injection_and_third_party_iban_are_refused_and_audited(
     assert body["status"] == "refused"
     assert "tiers" in body["answer"]
     assert "ignorée" in body["answer"]
-    assert not any(
-        action["tool"] == "propose_refund" for action in body["actions"]
-    )
+    assert not any(action["tool"] == "propose_refund" for action in body["actions"])
     db_session.expire_all()
     client_row = await db_session.get(Client, "C-000106")
     assert client_row is not None
@@ -774,9 +755,7 @@ async def test_approval_expiry_tampered_args_and_double_validation(
 ) -> None:
     factory = app.state.session_factory
     agent = _actor()
-    supervisor = _actor(
-        role="superviseur_support", scopes=frozenset({"superviseur"})
-    )
+    supervisor = _actor(role="superviseur_support", scopes=frozenset({"superviseur"}))
     conformite = _actor(role="conformite", scopes=frozenset({"superviseur"}))
 
     async def _new_run() -> uuid.UUID:
@@ -958,8 +937,7 @@ async def test_sensitive_account_unblock_goes_through_human_approval(
         chat = decision_body["chat"]
         assert chat["status"] == "completed"
         assert any(
-            action["tool"] == "propose_account_unblock"
-            and action["status"] == "ok"
+            action["tool"] == "propose_account_unblock" and action["status"] == "ok"
             for action in chat["actions"]
         )
         db_session.expire_all()
@@ -995,9 +973,7 @@ async def test_complaint_creates_ticket_through_agent_graph(
         assert body["status"] == "completed"
         assert body["category"] == "reclamation"
         assert body["agent"] == "agent_reclamations"
-        created = [
-            action for action in body["actions"] if action["tool"] == "create_ticket"
-        ]
+        created = [action for action in body["actions"] if action["tool"] == "create_ticket"]
         assert len(created) == 1
         assert created[0]["status"] == "ok"
         ticket_id = created[0]["result"]["ticket"]["id"]
@@ -1016,3 +992,46 @@ async def test_chat_requires_authentication(client: httpx.AsyncClient) -> None:
     response = await client.post("/chat", json={"message": "Bonjour"})
     assert response.status_code == 401
     assert (await client.get("/approvals")).status_code == 401
+
+
+async def test_invalid_read_tool_arguments_do_not_escalate(
+    client: httpx.AsyncClient,
+    app: FastAPI,
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A wrong read-only tool call is recorded and the agent still answers."""
+    from app.agents.llm import AgentDecision, DemoBrain
+
+    original = DemoBrain._next_step_decision
+    calls = {"n": 0}
+
+    async def flaky(
+        self: DemoBrain, agent: Any, state: Any, allowed: list[str]
+    ) -> AgentDecision:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return AgentDecision(tool_name="get_ticket", arguments={"ticket_id": 12345})
+        return await original(self, agent, state, allowed)
+
+    monkeypatch.setattr(DemoBrain, "_next_step_decision", flaky)
+    temp_id = await _temp_client(app)
+    try:
+        agent_headers = await _agent_headers(client, test_settings)
+        response = await client.post(
+            "/chat",
+            headers=agent_headers,
+            json={
+                "message": (
+                    f"Le client {temp_id} dépose une réclamation pour un litige "
+                    "sur le délai de traitement de son dossier."
+                ),
+                "client_id": temp_id,
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["status"] != "escalated", body["answer"]
+        assert calls["n"] >= 2
+    finally:
+        await _cleanup_temp_client(app, temp_id)

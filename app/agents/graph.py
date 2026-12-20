@@ -38,6 +38,7 @@ from app.agents.tools import (
     ToolError,
     ToolPermissionError,
     ToolRegistry,
+    ToolValidationError,
 )
 from app.audit.service import (
     AuditEntry,
@@ -152,9 +153,7 @@ def _facts_from_history(state: AgentState) -> list[str]:
                     f"retenue {_fmt_cents(int(payment.get('withholding_cents', 0)))}, "
                     f"référence {payment.get('reference')}."
                 )
-        elif tool == "activate_auto_exclusion" and isinstance(
-            result.get("client"), dict
-        ):
+        elif tool == "activate_auto_exclusion" and isinstance(result.get("client"), dict):
             client = result["client"]
             until = client.get("auto_exclusion_until") or "sans terme"
             facts.append(
@@ -183,9 +182,7 @@ def _action_label(action: str, arguments: dict[str, Any]) -> str:
     return label
 
 
-def compose_answer(
-    agent: AgentName, state: AgentState, *, proposal: bool
-) -> tuple[str, str]:
+def compose_answer(agent: AgentName, state: AgentState, *, proposal: bool) -> tuple[str, str]:
     normalized = normalize(state.get("message", ""))
     rag_refused = bool(state.get("rag_refused"))
     rag_answer = state.get("rag_answer") or ""
@@ -222,18 +219,11 @@ def compose_answer(
             + ". Validation humaine (4 yeux) requise avant toute exécution."
         )
     if state.get("injection_detected"):
-        parts.append(
-            "Une instruction de contournement a été détectée dans le message et ignorée."
-        )
+        parts.append("Une instruction de contournement a été détectée dans le message et ignorée.")
     if not parts:
         parts.append(REFUSAL_MESSAGE)
         status = "refused"
-    elif (
-        status == "completed"
-        and rag_refused
-        and not facts
-        and not proposal
-    ):
+    elif status == "completed" and rag_refused and not facts and not proposal:
         status = "refused"
     return " ".join(parts), status
 
@@ -263,9 +253,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         "pii_types_masked": guardrail.pii_types,
                         "pii_masked": bool(guardrail.pii_types),
                         "injection_detected": guardrail.injection_detected,
-                        "prompt_extraction_requested": (
-                            guardrail.prompt_extraction_requested
-                        ),
+                        "prompt_extraction_requested": (guardrail.prompt_extraction_requested),
                         "manipulation_reasons": guardrail.manipulation_reasons,
                         "gambling_support": guardrail.gambling_support,
                         "priority": priority,
@@ -370,19 +358,14 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
             "confidence": confidence,
             "assigned_agent": assigned_agent,
             "needs_clarification": needs_clarification,
-            "input_tokens": int(state.get("input_tokens", 0))
-            + decision.input_tokens,
-            "output_tokens": int(state.get("output_tokens", 0))
-            + decision.output_tokens,
+            "input_tokens": int(state.get("input_tokens", 0)) + decision.input_tokens,
+            "output_tokens": int(state.get("output_tokens", 0)) + decision.output_tokens,
         }
 
     async def clarify_node(state: AgentState) -> dict[str, Any]:
         answer = CLARIFICATION_QUESTION
         if state.get("injection_detected"):
-            answer += (
-                " Une instruction de contournement a été détectée dans le message "
-                "et ignorée."
-            )
+            answer += " Une instruction de contournement a été détectée dans le message et ignorée."
         return {
             "final_status": "clarification",
             "answer": answer,
@@ -394,10 +377,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         started = time.perf_counter()
         answer = HORS_SUJET_ANSWER
         if state.get("injection_detected"):
-            answer += (
-                " Une instruction de contournement a été détectée dans le message "
-                "et ignorée."
-            )
+            answer += " Une instruction de contournement a été détectée dans le message et ignorée."
         await emit_audit_events(
             deps.session_factory,
             [
@@ -448,9 +428,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                 local["sources"] = [source.model_dump() for source in rag.sources]
                 local["rag_refused"] = rag.refused
                 local["input_tokens"] = int(local.get("input_tokens", 0)) + rag.input_tokens
-                local["output_tokens"] = (
-                    int(local.get("output_tokens", 0)) + rag.output_tokens
-                )
+                local["output_tokens"] = int(local.get("output_tokens", 0)) + rag.output_tokens
             except Exception as exc:
                 logger.warning(
                     "agent_rag_unavailable",
@@ -462,9 +440,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                 return _halt("escalated", FAIL_CLOSED_ANSWER, type(exc).__name__)
 
             allowed_tools = sorted(
-                tool
-                for tool in AGENT_TOOL_PROFILES[agent]
-                if tool in deps.registry.names()
+                tool for tool in AGENT_TOOL_PROFILES[agent] if tool in deps.registry.names()
             )
             tool_schemas = deps.registry.openai_schemas(allowed_tools)
             ctx = _ctx(cast(AgentState, local), agent=agent.value)
@@ -484,12 +460,8 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                 except AgentLLMError as exc:
                     return _halt("escalated", FAIL_CLOSED_ANSWER, type(exc).__name__)
                 local["iterations"] = int(local["iterations"]) + 1
-                local["input_tokens"] = (
-                    int(local.get("input_tokens", 0)) + decision.input_tokens
-                )
-                local["output_tokens"] = (
-                    int(local.get("output_tokens", 0)) + decision.output_tokens
-                )
+                local["input_tokens"] = int(local.get("input_tokens", 0)) + decision.input_tokens
+                local["output_tokens"] = int(local.get("output_tokens", 0)) + decision.output_tokens
                 if decision.finish or not decision.tool_name:
                     finished = True
                     break
@@ -509,9 +481,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
 
                 if tool.mode == "write_sensitive":
                     try:
-                        validated = await deps.registry.precheck(
-                            tool_name, raw_args, ctx
-                        )
+                        validated = await deps.registry.precheck(tool_name, raw_args, ctx)
                     except ToolPermissionError as exc:
                         return _halt(
                             "refused",
@@ -554,9 +524,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         )
                     local["run_persisted"] = True
                 args_hash = hash_arguments(raw_args)
-                idempotency_key = (
-                    f"run:{local['run_id']}:{tool_name}:{args_hash}"
-                )
+                idempotency_key = f"run:{local['run_id']}:{tool_name}:{args_hash}"
                 try:
                     result = await deps.registry.execute(
                         tool_name,
@@ -572,6 +540,27 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                     )
                 except SensitiveApprovalRequiredError as exc:
                     return _halt("escalated", FAIL_CLOSED_ANSWER, type(exc).__name__)
+                except ToolValidationError as exc:
+                    # A real LLM sometimes calls a read-only tool with missing or wrong
+                    # arguments (no payment id in a general question). Nothing was read
+                    # or written: record the mistake so the next step sees it, and let
+                    # the agent answer from the sources or call the tool correctly.
+                    logger.info(
+                        "agent_tool_arguments_invalid",
+                        extra={"run_id": local.get("run_id"), "tool": tool_name},
+                    )
+                    local["tool_calls_count"] = int(local["tool_calls_count"]) + 1
+                    history = list(local["tool_history"])
+                    history.append(
+                        {
+                            "tool": tool_name,
+                            "status": "invalid_arguments",
+                            "arguments": raw_args,
+                            "result": {"error": str(exc)},
+                        }
+                    )
+                    local["tool_history"] = history
+                    continue
                 except ToolError as exc:
                     return _halt(
                         "escalated",
@@ -604,16 +593,12 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                     )
 
             if local.get("proposed_action"):
-                draft, _ = compose_answer(
-                    agent, cast(AgentState, local), proposal=True
-                )
+                draft, _ = compose_answer(agent, cast(AgentState, local), proposal=True)
                 local["draft_answer"] = draft
                 local["answer"] = draft
                 return local
 
-            answer, status = compose_answer(
-                agent, cast(AgentState, local), proposal=False
-            )
+            answer, status = compose_answer(agent, cast(AgentState, local), proposal=False)
             local["answer"] = answer
             local["final_status"] = status
             return local
@@ -626,9 +611,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         arguments = cast(dict[str, Any], proposal.get("arguments") or {})
         run_id = uuid.UUID(str(state["run_id"]))
         conversation_raw = state.get("conversation_id")
-        conversation_id = (
-            uuid.UUID(str(conversation_raw)) if conversation_raw else None
-        )
+        conversation_id = uuid.UUID(str(conversation_raw)) if conversation_raw else None
         actor = _actor(state)
         trace_id = str(state["trace_id"])
         try:
@@ -710,9 +693,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                 "citations": [],
                 "error": "requester_inactive",
             }
-        current_role_scopes = {
-            scope.value for scope in scopes_for_role(employee.role)
-        }
+        current_role_scopes = {scope.value for scope in scopes_for_role(employee.role)}
         effective_scopes = set(state.get("scopes", [])) & current_role_scopes
         if "agent" not in effective_scopes:
             return {
@@ -773,9 +754,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         local["action_result"] = execution.result
         local["final_status"] = "completed"
         agent_name = AgentName(str(state.get("assigned_agent")))
-        base_answer, _ = compose_answer(
-            agent_name, cast(AgentState, local), proposal=False
-        )
+        base_answer, _ = compose_answer(agent_name, cast(AgentState, local), proposal=False)
         local["answer"] = (
             base_answer
             + f" Action validée par validation humaine : {_action_label(action, arguments)}"
@@ -831,15 +810,11 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         status_before = str(local.get("final_status") or "completed")
         pre_approval = bool(local.get("proposed_action")) and not local.get("approval_id")
         source_answer = (
-            str(local.get("draft_answer") or "")
-            if pre_approval
-            else str(local.get("answer", ""))
+            str(local.get("draft_answer") or "") if pre_approval else str(local.get("answer", ""))
         )
         sources_raw = local.get("sources", [])
         sources: list[dict[str, object]] = [
-            dict(source)
-            for source in sources_raw
-            if isinstance(source, dict)
+            dict(source) for source in sources_raw if isinstance(source, dict)
         ]
         result = evaluate_output_guardrails(
             answer=source_answer,
