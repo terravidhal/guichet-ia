@@ -1,0 +1,51 @@
+{% set is_dashboard = current_path == '/ui/' %}
+{% set is_chat = current_path.startswith('/ui/chat') or current_path.startswith('/ui/documents') %}
+{% set is_approvals = current_path.startswith('/ui/approvals') %}
+{% set is_traces = current_path.startswith('/ui/traces') or current_path.startswith('/ui/trace/') %}
+{% set is_about = current_path.startswith('/a-propos') %}
+<div class="sidebar-brand">
+  <a class="sidebar-brand-link" href="/ui/" aria-label="Guichet IA, tableau de bord">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="-2 -2 38 25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M21 21A21 21 0 0 1 0 0M21 21a13 13 0 0 0 13-13M34 8A8 8 0 0 0 26 0M26 0a5 5 0 0 0-5 5M21 5a3 3 0 0 0 3 3"/></svg>
+    </span>
+    <span class="sidebar-brand-copy">
+      <strong>Guichet IA</strong>
+      <span>Service client</span>
+    </span>
+  </a>
+</div>
+<nav class="side-nav" aria-label="Navigation principale">
+  <p class="side-label">Espace de travail</p>
+  <a class="side-link" href="/ui/"{% if is_dashboard %} aria-current="page"{% endif %}>
+    <svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    <span>Tableau de bord</span>
+  </a>
+  <a class="side-link" href="/ui/chat"{% if is_chat %} aria-current="page"{% endif %}>
+    <svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Guichet</span>
+  </a>
+  <a class="side-link" href="/ui/approvals"{% if is_approvals %} aria-current="page"{% endif %}>
+    <svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+    <span>Approbations</span>
+    {% if can_supervise %}
+    <span class="nav-count{% if pending_approvals %} gold{% endif %}">{{ pending_approvals }}</span>
+    {% endif %}
+  </a>
+  <a class="side-link" href="/ui/traces"{% if is_traces %} aria-current="page"{% endif %}>
+    <svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+    <span>Traces</span>
+  </a>
+  <a class="side-link" href="/a-propos"{% if is_about %} aria-current="page"{% endif %}>
+    <svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+    <span>À propos</span>
+  </a>
+</nav>
+<div class="sidebar-foot">
+  <div class="status-card">
+    <span class="status-dot" aria-hidden="true"></span>
+    <div class="status-copy">
+      <strong>Service opérationnel</strong>
+      <span>5 agents · 17 documents</span>
+    </div>
+  </div>
+</div>

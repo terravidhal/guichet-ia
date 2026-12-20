@@ -51,7 +51,7 @@ from app.db.models import (
 )
 from app.db.session import get_session
 from app.rag.chunking import load_corpus_file
-from app.web.dashboard import load_dashboard_metrics
+from app.web.dashboard import load_dashboard_metrics, load_recent_runs
 from app.web.demo import demo_accounts, reset_demo_data
 from app.web.deps import (
     CSRF_HEADER,
@@ -166,6 +166,7 @@ def _base_context(
         "csrf_token": csrf_token,
         "llm_mode": settings.llm_mode,
         "demo_mode": settings.llm_mode == "demo",
+        "show_demo_banner": settings.console_show_demo_banner,
         "current_path": request.url.path,
         "can_supervise": employee is not None
         and Scope.SUPERVISEUR in employee.scopes,
@@ -608,11 +609,55 @@ async def reset_demo(
 @public_router.get("/a-propos", response_class=HTMLResponse)
 async def about_page(request: Request) -> Response:
     settings = cast(Settings, request.app.state.settings)
+    employee: AuthenticatedEmployee | None = None
+    pending_approvals = 0
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if settings.console_enabled and session_factory is not None:
+        async with session_factory() as session:
+            employee = await read_web_employee(request, session, settings)
+            if employee is not None:
+                pending_approvals = await _pending_approval_count(session, employee)
     csrf_token, new_csrf = csrf_token_for_request(request)
-    context = _base_context(request, settings, None, csrf_token)
+    context = _base_context(request, settings, employee, csrf_token)
+    context["pending_approvals"] = pending_approvals
     return _render(
         request,
         "about.html",
+        context,
+        csrf_token=csrf_token,
+        new_csrf=new_csrf,
+        settings=settings,
+    )
+
+
+@router.get("/traces", response_class=HTMLResponse)
+async def traces_page(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    settings = app_settings(request)
+    employee = await read_web_employee(request, session, settings)
+    if employee is None:
+        return _login_redirect(request)
+    can_view_all = (
+        Scope.SUPERVISEUR in employee.scopes or Scope.ADMIN in employee.scopes
+    )
+    traces = await load_recent_runs(
+        session,
+        limit=50,
+        employee_id=None if can_view_all else employee.id,
+    )
+    csrf_token, new_csrf = csrf_token_for_request(request)
+    context = _base_context(request, settings, employee, csrf_token)
+    context.update(
+        {
+            "traces": traces,
+            "pending_approvals": await _pending_approval_count(session, employee),
+        }
+    )
+    return _render(
+        request,
+        "traces.html",
         context,
         csrf_token=csrf_token,
         new_csrf=new_csrf,

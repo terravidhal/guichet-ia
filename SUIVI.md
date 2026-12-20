@@ -1504,3 +1504,98 @@
   `https://terravidhalui.terravidhal.me` prise le 20 décembre 2026, sans lien avec le dépôt.
 - **Serveur de capture** : l'uvicorn de démonstration sur `127.0.0.1:8123` est arrêté après les
   captures ; aucun push ni déploiement n'a été effectué (Claude déploie et vérifie en ligne).
+
+## 20 décembre 2026 — Étape style 7 : connexion sobre, thème clair et console PrequelUI
+
+### Choix du tableau de bord PrequelUI : Memories
+
+Les cinq tableaux de bord demandés (`encore`, `essence`, `focus`, `memories`, `origin`) ont été
+relus dans `/home/claude2/travail/saas/prequelui-work/dashboards/` et
+`/home/claude2/travail/saas/prequelui-work/app/dashboards/`, puis capturés en clair à 1440 × 900
+sur `https://prequelui.terravidhal.me/dashboards/<nom>`. **Memories** (« Support desk ») est
+retenu parce que c'est le seul qui est déjà un vrai outil de service client : barre latérale de
+navigation avec compteur, en-tête avec recherche et profil, cartes de chiffres clés, graphique de
+volume, file de tickets et base documentaire. Les autres sont plus éloignés du métier : Encore
+est un CRM commercial (pipeline, deals), Essence un tableau de bord de finances personnelles,
+Focus un outil d'analytique produit (sessions, funnels, rétention) et Origin un tableau de bord
+d'abonnement/SaaS (revenus, clients, réglages). La capture de référence de Memories est dans
+`docs/captures/reference-prequelui.png` (1440 × 900, clair).
+
+### Fait
+
+- **Composition recopiée sans React** (`app/web/templates/base.html`, `_sidebar.html`,
+  `app/web/static/app.css`) : barre latérale fixe 256 px avec marque, navigation « Tableau de
+  bord », « Guichet », « Approbations » (compteur pour les superviseurs), « Traces », « À propos »
+  et carte de statut ; en-tête collant 56 px avec titre de page, bouton de recherche (menu ⌘K
+  en HTML/JS natif), bouton de thème et profil ; contenu principal centré (max 1280 px) ; cartes
+  blanches à bord fin et rayon 12 px ; badges, tableaux, listes et graphiques SVG. À moins de
+  1024 px, la barre latérale devient un tiroir à gauche (`translateX`, fondu du voile, fermeture
+  par Échap ou clic) ; aucun `backdrop-filter`, aucun texte en dégradé, aucune bordure colorée
+  d'un seul côté, aucun sur-titre en majuscules espacées, aucun emoji d'interface.
+- **Thème clair par défaut** : `<html data-theme="light">`, script avant peinture sans préférence
+  système (le choix `guichet-theme` reste mémorisé), bouton clair/sombre conservé avec révélation
+  circulaire ; variables `light-dark()` de TerraVidhal UI (`--bg` `#fafafa`, `--surface` `#fff`,
+  `--line` `#e4e4e7`, `--line2` `#d4d4d8`, `--ink` `#18181b`, `--muted` `#52525b`, `--accent`
+  `#2563eb`, `--gold` `#8a5a00`) et polices locales Cal Sans, Geist, Geist Mono ; contrastes
+  ≥ 4,5:1 dans les deux thèmes.
+- **Connexion sobre** (`app/web/templates/login.html`) : une phrase de présentation courte, le
+  formulaire (mêmes noms de champs `email`, `password`, `csrf_token`, `next` et mêmes
+  identifiants), les comptes de démonstration en lignes avec « Utiliser » et le lien À propos.
+  L'accueil marketing (héros, ciel étoilé canvas, sections, cadres de captures) et son JavaScript
+  (`initHeroStars`, `initPlanReveal`) sont retirés. `/` et `/ui/` anonymes mènent à `/ui/login`.
+- **Pages de la console dans le cadre** : tableau de bord avec cinq chiffres clés, graphique SVG
+  des demandes par jour (`app/web/dashboard.py` calcule les barres et les graduations), graphique
+  SVG par catégorie, tableau des demandes récentes et lecture des indicateurs ; guichet avec
+  conversation en bulles, sources numérotées `[1]`, `[2]`, `[3]`, saisie collante en bas ; file
+  d'approbations avec badge d'attente et bouton d'approbation en or (seule utilisation de l'or
+  avec le compteur) ; trace détaillée ; page `Traces` (`/ui/traces`) ; document ; à propos
+  (public et dans la console une fois connecté) ; erreur.
+- **Bandeau de démonstration** : nouveau réglage `CONSOLE_SHOW_DEMO_BANNER` (vrai par défaut,
+  `false` pour les captures) dans `app/core/config.py` ; quand il est faux, le bandeau « Mode
+  démo » n'est pas rendu, sans changer le mode démo ni appeler de LLM.
+- **Captures régénérées** : application lancée sur `127.0.0.1` (port libre au-dessus de 8100,
+  `LLM_API_KEY=""`, `CONSOLE_SHOW_DEMO_BANNER=false`, conteneurs de dev existants), remise à zéro
+  de la démo avec le compte administrateur, puis Playwright Python du `.venv` avec
+  `/home/claude2/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome`. Les 24 captures de
+  `docs/captures/` couvrent `login`, `dashboard`, `chat` (réponse sourcée), `approvals`
+  (superviseur, demande en attente), `trace` (après approbation) et `about` en `-1440-light`,
+  `-1440-dark`, `-390-light`, `-390-dark` ; `reference-prequelui.png` (Memories, 1440 × 900,
+  clair) a été ajoutée. Les projets anciens `accueil-*`, `reference-tvui.png` et le dossier
+  `app/web/static/captures/` sont supprimés. Chaque page a été relue visuellement et aucun
+  débordement horizontal (`scrollWidth - innerWidth`) n'a été détecté à 390 px.
+- **Tests et documentation** : `tests/test_web_ui.py` mis à jour (thème clair par défaut,
+  connexion sobre, page `/ui/traces`), `tests/test_config.py` (réglage du bandeau),
+  `tests/e2e/test_ui_playwright.py` (titre de connexion et captures `login-*`) ; `README.md`,
+  `BILAN-GUICHET.md` et ce suivi mis à jour.
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 60 node --check app/web/static/app.js` → syntaxe valide, aucun `innerHTML`.
+- `timeout 900 .venv/bin/pytest -q` → **122 passés + 1 E2E ignoré** sans `RUN_E2E=1`.
+- Captures : 25 PNG dans `docs/captures/` (24 pages clair/sombre, 1440/390, plus
+  `reference-prequelui.png`), largeurs et hauteurs vérifiées, inspection visuelle de chaque
+  fichier, aucun débordement à 390 px.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code ou les
+  captures.
+
+### Limites, raccourcis et points à connaître
+
+- **Choix de mise en page** : le cadre reprend l'ossature et les composants de Memories
+  (barre latérale, en-tête, cartes, tableaux, badges, graphiques) en HTML/CSS/JS natif ; les
+  données métier restent celles de Guichet IA et les graphiques sont dessinés en SVG côté
+  serveur, sans React ni bibliothèque de graphiques.
+- **Recherche d'en-tête** : le bouton ouvre un menu de commandes (navigation entre les pages,
+  filtre par texte, `Ctrl/⌘ + K`, `Échap`) ; il ne cherche pas dans le contenu des documents.
+- **Captures** : images pleine page aux largeurs 1440 px et 390 px (viewport 1440 × 900 et
+  390 × 844), avec barre latérale étirée et en-tête remis dans le flux uniquement pour la capture
+  (en usage réel ils restent collants) ; `reference-prequelui.png` est une capture externe de
+  1440 × 900 du 20 décembre 2026. Le test E2E n'a pas été lancé avec `RUN_E2E=1` pour ne pas
+  écraser les captures publiées ; le parcours équivalent a été joué par Playwright lors de la
+  génération.
+- **Bandeau** : par défaut le bandeau « Mode démo » reste affiché quand aucun LLM n'est configuré
+  (les tests existants le vérifient) ; `CONSOLE_SHOW_DEMO_BANNER=false` le masque pour les
+  captures ou une mise en ligne où ce message ne convient pas.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit
+  (`terravidhal <infiniterraetincelle@gmail.com>`), Claude déploie et vérifie en ligne.

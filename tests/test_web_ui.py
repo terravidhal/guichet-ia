@@ -116,6 +116,9 @@ async def test_console_login_cookies_dashboard_and_logout(
     assert "Mode démo" in login_page.text
     assert "Connexion" in login_page.text
     assert "Comptes de démonstration" in login_page.text
+    assert "Le guichet interne de PariDemo." in login_page.text
+    assert "Chaque demande, le bon agent" not in login_page.text
+    assert "Essayer la démo" not in login_page.text
     assert test_settings.seed_agent_email in login_page.text
     assert test_settings.seed_agent_password.get_secret_value() in login_page.text
     assert test_settings.seed_supervisor_email in login_page.text
@@ -128,7 +131,7 @@ async def test_console_login_cookies_dashboard_and_logout(
     assert "data-theme-toggle" in login_page.text
     assert "use-demo-account" in login_page.text
     assert login_page.text.count("Utiliser</button>") == 3
-    assert 'data-theme="dark"' in login_page.text
+    assert 'data-theme="light"' in login_page.text
     assert re.search(r"/ui/static/app\.css\?v=[0-9a-f]{10}", login_page.text)
     assert re.search(r"/ui/static/app\.js\?v=[0-9a-f]{10}", login_page.text)
 
@@ -188,6 +191,9 @@ async def test_console_login_cookies_dashboard_and_logout(
         "Temps moyen",
         "Demandes par catégorie",
         "Demandes récentes",
+        "Demandes par jour",
+        "Traces",
+        "Approbations",
     ):
         assert expected in dashboard.text
 
@@ -254,6 +260,11 @@ async def test_chat_sources_agent_badge_trace_and_document_pages(
     assert body["trace_id"]
     assert "**" not in body["answer"]
     assert "|" not in body["answer"]
+
+    traces_page = await client.get("/ui/traces")
+    assert traces_page.status_code == 200
+    assert "Traces" in traces_page.text
+    assert f"/ui/trace/{body['run_id']}" in traces_page.text
 
     trace_page = await client.get(f"/ui/trace/{body['run_id']}")
     assert trace_page.status_code == 200

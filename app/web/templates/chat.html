@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Guichet de demandes{% endblock %}
+{% block header_title %}Guichet{% endblock %}
 {% block content %}
-<header class="page-heading chat-heading">
+<header class="page-heading">
   <div>
     <h1>Guichet de demandes</h1>
     <p class="lead">Décrivez la question ou la demande du client. Le guichet choisit l'agent compétent, répond avec ses sources et propose les actions sensibles à la validation d'un superviseur.</p>
   </div>
 </header>
 
-<div class="chat-shell">
+<div class="chat-shell panel">
   <section id="conversation" class="chat-thread" aria-label="Conversation avec le guichet" aria-live="polite">
     <div id="chat-empty" class="empty-chat">
       <p class="empty-state">Aucune demande dans cette conversation. Posez une question ou choisissez un exemple ci-dessous.</p>
@@ -21,13 +22,13 @@
     </div>
   </section>
 
-  <section class="chat-composer rule" aria-labelledby="compose-title">
+  <section class="chat-composer" aria-labelledby="compose-title">
     <h2 id="compose-title" class="sr-only">Nouvelle demande</h2>
     <div id="chat-error" class="alert alert-danger" role="alert" hidden></div>
     <form id="chat-form" class="compose-form" novalidate>
       <div class="compose-message">
         <label for="message">Message destiné au guichet</label>
-        <textarea id="message" name="message" rows="2" maxlength="4000" required placeholder="Ex. : Quels sont les horaires des agences le samedi ?"></textarea>
+        <textarea id="message" name="message" rows="3" maxlength="4000" required placeholder="Ex. : Quels sont les horaires des agences le samedi ?"></textarea>
       </div>
       <div class="compose-row">
         <div class="field">

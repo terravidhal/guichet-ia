@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ document.title }}{% endblock %}
+{% block header_title %}Document{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
@@ -13,7 +14,7 @@
   </div>
   <a class="btn ghost" href="/ui/chat">Retour au guichet</a>
 </header>
-<article class="document-card">
+<article class="document-card panel">
   <div class="doc-body">
     {{ document_html }}
   </div>

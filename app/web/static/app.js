@@ -368,203 +368,94 @@
     }
   }
 
-  function initHeroStars() {
-    const canvas = document.getElementById("hero-stars");
-    if (!canvas || typeof canvas.getContext !== "function") return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const host = canvas.parentElement;
-    if (!host) return;
+  function initSidebar() {
+    const drawer = document.getElementById("mobile-sidebar");
+    if (!drawer) return;
+    const openButtons = document.querySelectorAll("[data-menu-open]");
+    const closeButtons = drawer.querySelectorAll("[data-menu-close]");
+    const links = drawer.querySelectorAll("a");
 
-    function probe(name) {
-      const element = document.createElement("i");
-      element.style.cssText = `position:absolute;width:0;height:0;color:var(--${name})`;
-      host.appendChild(element);
-      return element;
-    }
-    const goldProbe = probe("gold");
-    const mutedProbe = probe("muted");
-    const rgb = (color) => {
-      const parts = String(color || "").match(/[\d.]+/g) || ["0", "0", "0"];
-      return parts.slice(0, 3).join(",");
-    };
-    const DX = -Math.cos(0.62);
-    const DY = Math.sin(0.62);
-    const reduced = window.matchMedia
-      ? window.matchMedia("(prefers-reduced-motion: reduce)")
-      : { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
-    let width = 0;
-    let height = 0;
-    let dpr = 1;
-    let active = true;
-    let last = 0;
-    let nextShot = 0;
-    let frame = 0;
-    let stars = [];
-    let shots = [];
-
-    function size() {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      stars = Array.from({ length: Math.round((width * height) / 7000) }, () => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        r: Math.random() * 0.9 + 0.35,
-        p: Math.random() * 6.28,
-        g: Math.random() < 0.22,
-      }));
-    }
-
-    function spawn() {
-      shots.push({
-        x: width * (0.25 + Math.random() * 1.05),
-        y: -30 - Math.random() * height * 0.2,
-        v: 0.6 + Math.random() * 0.35,
-        len: 130 + Math.random() * 110,
-        w: 1.8,
-      });
-    }
-
-    function draw(now) {
-      const still = Boolean(reduced.matches);
-      const delta = Math.min(40, now - (last || now));
-      last = now;
-      const gold = rgb(getComputedStyle(goldProbe).color);
-      const muted = rgb(getComputedStyle(mutedProbe).color);
-      const core = document.documentElement.classList.contains("isdark")
-        ? "255,247,220"
-        : gold;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      for (const star of stars) {
-        const alpha = star.g
-          ? still
-            ? 0.7
-            : 0.3 + 0.6 * Math.sin(now * 0.0011 + star.p) ** 2
-          : 0.35;
-        ctx.fillStyle = `rgba(${star.g ? gold : muted},${alpha})`;
-        ctx.beginPath();
-        ctx.arc(star.x, star.y, star.r, 0, 6.2832);
-        ctx.fill();
+    function setOpen(open) {
+      drawer.classList.toggle("is-open", open);
+      drawer.setAttribute("aria-hidden", open ? "false" : "true");
+      document.body.classList.toggle("nav-open", open);
+      for (const button of openButtons) {
+        button.setAttribute("aria-expanded", open ? "true" : "false");
       }
-      if (!still) {
-        if (!nextShot) {
-          for (let k = 0; k < 4; k += 1) {
-            spawn();
-            const shot = shots[shots.length - 1];
-            const distance = Math.random() * height * 0.9;
-            shot.x += DX * distance;
-            shot.y += DY * distance;
-          }
-        }
-        if (now > nextShot) {
-          spawn();
-          nextShot = now + 300 + Math.random() * 650;
-        }
-        ctx.lineCap = "round";
-        for (const shot of shots) {
-          shot.x += DX * shot.v * delta;
-          shot.y += DY * shot.v * delta;
-          const tailX = shot.x - DX * shot.len;
-          const tailY = shot.y - DY * shot.len;
-          const gradient = ctx.createLinearGradient(tailX, tailY, shot.x, shot.y);
-          gradient.addColorStop(0, `rgba(${gold},0)`);
-          gradient.addColorStop(0.75, `rgba(${gold},.4)`);
-          gradient.addColorStop(1, `rgba(${gold},.95)`);
-          ctx.strokeStyle = gradient;
-          ctx.lineWidth = shot.w;
-          ctx.beginPath();
-          ctx.moveTo(tailX, tailY);
-          ctx.lineTo(shot.x, shot.y);
-          ctx.stroke();
-          const radius = shot.w * 4;
-          const glow = ctx.createRadialGradient(shot.x, shot.y, 0, shot.x, shot.y, radius);
-          glow.addColorStop(0, `rgba(${core},1)`);
-          glow.addColorStop(0.25, `rgba(${gold},.8)`);
-          glow.addColorStop(1, `rgba(${gold},0)`);
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(shot.x, shot.y, radius, 0, 6.2832);
-          ctx.fill();
-        }
-        shots = shots.filter((shot) => shot.x > -shot.len - 40 && shot.y < height + shot.len + 40);
+    }
+
+    for (const button of openButtons) {
+      button.addEventListener("click", () => setOpen(true));
+    }
+    for (const button of closeButtons) {
+      button.addEventListener("click", () => setOpen(false));
+    }
+    for (const link of links) {
+      link.addEventListener("click", () => setOpen(false));
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && drawer.classList.contains("is-open")) {
+        setOpen(false);
       }
-      if (active && !still) frame = window.requestAnimationFrame(draw);
-    }
-
-    function redraw() {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(draw);
-    }
-
-    size();
-    const resizeObserver = new ResizeObserver(() => {
-      size();
-      redraw();
     });
-    resizeObserver.observe(canvas);
-    const intersectionObserver = new IntersectionObserver((entries) => {
-      const visible = entries[0].isIntersecting;
-      if (visible && !active) {
-        active = true;
-        last = 0;
-        redraw();
-      }
-      active = visible;
-    });
-    intersectionObserver.observe(host);
-    const onTheme = () => window.setTimeout(redraw, 50);
-    window.addEventListener("tvui-theme", onTheme);
-    if (typeof reduced.addEventListener === "function") {
-      reduced.addEventListener("change", redraw);
-    }
-    redraw();
-    window.addEventListener("pagehide", () => {
-      window.cancelAnimationFrame(frame);
-      resizeObserver.disconnect();
-      intersectionObserver.disconnect();
-      window.removeEventListener("tvui-theme", onTheme);
-      if (typeof reduced.removeEventListener === "function") {
-        reduced.removeEventListener("change", redraw);
-      }
-      goldProbe.remove();
-      mutedProbe.remove();
-    }, { once: true });
   }
 
-  function initPlanReveal() {
-    const plan = document.getElementById("plan");
-    if (!plan || !Element.prototype.animate) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const ease = "cubic-bezier(.2,.8,.2,1)";
-    const squares = document.getElementById("squares");
-    if (squares && typeof squares.getTotalLength === "function") {
-      const length = squares.getTotalLength();
-      squares.animate(
-        [
-          { strokeDasharray: `${length} ${length}`, strokeDashoffset: length },
-          { strokeDasharray: `${length} ${length}`, strokeDashoffset: 0 },
-        ],
-        { duration: 1600, easing: ease }
-      );
+  function initCommandMenu() {
+    const backdrop = document.getElementById("command-menu");
+    const input = document.getElementById("command-input");
+    if (!backdrop || !input) return;
+    const openButtons = document.querySelectorAll("[data-command-open]");
+    const items = Array.from(backdrop.querySelectorAll(".command-item"));
+    const empty = backdrop.querySelector(".command-empty");
+    let previousFocus = null;
+
+    function filter() {
+      const query = input.value.trim().toLowerCase();
+      let visible = 0;
+      for (const item of items) {
+        const matches = !query || item.textContent.toLowerCase().includes(query);
+        item.parentElement.hidden = !matches;
+        if (matches) visible += 1;
+      }
+      if (empty) empty.hidden = visible > 0;
     }
-    const tiles = Array.from(plan.querySelectorAll(".tile"));
-    tiles.forEach((tile, index) => {
-      tile.animate(
-        [
-          { opacity: 0, clipPath: "inset(0 0 100% 0 round 6px)" },
-          { opacity: 1, clipPath: "inset(0 0 0 0 round 6px)" },
-        ],
-        { duration: 900, delay: 250 + index * 170, easing: ease, fill: "backwards" }
-      );
-      for (const img of tile.querySelectorAll("img")) {
-        img.animate(
-          [{ transform: "scale(1.12)" }, { transform: "scale(1)" }],
-          { duration: 1400, delay: 250 + index * 170, easing: ease, fill: "backwards" }
-        );
+
+    function open() {
+      previousFocus = document.activeElement;
+      backdrop.hidden = false;
+      input.value = "";
+      filter();
+      input.focus();
+    }
+
+    function close() {
+      if (backdrop.hidden) return;
+      backdrop.hidden = true;
+      input.value = "";
+      filter();
+      if (previousFocus && typeof previousFocus.focus === "function") {
+        previousFocus.focus();
+      }
+      previousFocus = null;
+    }
+
+    for (const button of openButtons) {
+      button.addEventListener("click", open);
+    }
+    for (const item of items) {
+      item.addEventListener("click", close);
+    }
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) close();
+    });
+    input.addEventListener("input", filter);
+    document.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (backdrop.hidden) open();
+        else close();
+      } else if (event.key === "Escape" && !backdrop.hidden) {
+        close();
       }
     });
   }
@@ -728,8 +619,8 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
-    initHeroStars();
-    initPlanReveal();
+    initSidebar();
+    initCommandMenu();
     initDemoAccounts();
     initChat();
   });

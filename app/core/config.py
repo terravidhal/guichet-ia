@@ -128,6 +128,7 @@ class Settings(BaseSettings):
     metrics_allowed_networks: str = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
     console_enabled: bool = True
+    console_show_demo_banner: bool = True
     public_demo: bool = True
     seed_on_startup: bool = False
 

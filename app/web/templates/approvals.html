@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Approbations{% endblock %}
+{% block header_title %}Approbations{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
@@ -23,7 +24,7 @@
   {% if pending %}
   <div class="approval-list">
     {% for approval in pending %}
-    <article class="approval-item" aria-labelledby="approval-title-{{ approval.id }}">
+    <article class="approval-item panel" aria-labelledby="approval-title-{{ approval.id }}">
       <header class="approval-header">
         <div>
           <h3 id="approval-title-{{ approval.id }}">{{ approval.action | approval_action_label(approval.proposed_args) }}</h3>
@@ -64,7 +65,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty-state">Aucune approbation en attente. La file est vide.</p>
+  <p class="empty-state panel">Aucune approbation en attente. La file est vide.</p>
   {% endif %}
 </section>
 
@@ -74,29 +75,31 @@
     <span class="count-pill">{{ history | length }}</span>
   </div>
   {% if history %}
-  <ul class="rows history-rows">
-    {% for approval in history %}
-    <li class="row history-row">
-      <div class="row-main history-main">
-        <strong class="row-title">{{ approval.action | approval_action_label(approval.proposed_args) }}</strong>
-        <span class="badge badge-{{ approval.status | status_tone }}">{{ approval.status | approval_status_label }}</span>
-        <p class="meta-line">
-          Demandeur : {{ approval.requested_by_email or '—' }}
-          {% if approval.decided_at %}
-          · Décision le <time datetime="{{ approval.decided_at.isoformat() }}">{{ approval.decided_at | format_dt_short }}</time>
-          {% if approval.decided_by %}par {{ actor_labels.get(approval.decided_by, approval.decided_by[:8]) }}{% endif %}
-          {% endif %}
-          {% if approval.reason %}· Motif : {{ approval.reason }}{% endif %}
-        </p>
-      </div>
-      <div class="row-side">
-        {% if approval.run_id %}<a class="row-link" href="/ui/trace/{{ approval.run_id }}">Voir la trace</a>{% else %}<span class="muted-text">—</span>{% endif %}
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
+  <div class="panel">
+    <ul class="rows history-rows">
+      {% for approval in history %}
+      <li class="row history-row">
+        <div class="row-main history-main">
+          <strong class="row-title">{{ approval.action | approval_action_label(approval.proposed_args) }}</strong>
+          <span class="badge badge-{{ approval.status | status_tone }}">{{ approval.status | approval_status_label }}</span>
+          <p class="meta-line">
+            Demandeur : {{ approval.requested_by_email or '—' }}
+            {% if approval.decided_at %}
+            · Décision le <time datetime="{{ approval.decided_at.isoformat() }}">{{ approval.decided_at | format_dt_short }}</time>
+            {% if approval.decided_by %}par {{ actor_labels.get(approval.decided_by, approval.decided_by[:8]) }}{% endif %}
+            {% endif %}
+            {% if approval.reason %}· Motif : {{ approval.reason }}{% endif %}
+          </p>
+        </div>
+        <div class="row-side">
+          {% if approval.run_id %}<a class="row-link" href="/ui/trace/{{ approval.run_id }}">Voir la trace</a>{% else %}<span class="muted-text">—</span>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
   {% else %}
-  <p class="empty-state">Aucune décision enregistrée pour le moment.</p>
+  <p class="empty-state panel">Aucune décision enregistrée pour le moment.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Trace de la demande{% endblock %}
+{% block header_title %}Traces{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
@@ -13,7 +14,7 @@
 <div class="alert alert-success" role="status">{{ notice_text }}</div>
 {% endif %}
 
-<section class="section-block trace-summary" aria-labelledby="run-title">
+<section class="panel trace-summary" aria-labelledby="run-title">
   <div class="run-header">
     <div>
       <h2 id="run-title" class="sr-only">Résumé de la demande</h2>
@@ -53,7 +54,7 @@
 </section>
 
 {% if trace.approval %}
-<section class="section-block approval-summary" aria-labelledby="trace-approval-title">
+<section class="panel approval-summary" aria-labelledby="trace-approval-title">
   <div class="section-heading">
     <h2 id="trace-approval-title">Validation humaine</h2>
     <span class="badge badge-{{ trace.approval.status | status_tone }}">{{ trace.approval.status | approval_status_label }}</span>
@@ -78,7 +79,7 @@
 </section>
 {% endif %}
 
-<section class="section-block" aria-labelledby="steps-title">
+<section class="panel" aria-labelledby="steps-title">
   <div class="section-heading">
     <h2 id="steps-title">Étapes du traitement</h2>
     <span class="count-pill">{{ trace.steps | length }}</span>

@@ -1,5 +1,37 @@
 # Bilan — Guichet IA (PariDemo fictif)
 
+## Passe 5 (20/12) : connexion sobre, thème clair et console PrequelUI
+
+- **Accueil marketing retiré** : la grande page publique (ciel étoilé, sections marketing, cadres
+  de captures) est supprimée, ainsi que ses captures `accueil-*` et les copies
+  `app/web/static/captures/`. `/ui/login` redevient une page de connexion sobre : une phrase de
+  présentation courte, le formulaire, les comptes de démonstration en lignes avec « Utiliser » et
+  le lien À propos. `/` et `/ui/` anonymes mènent à la connexion.
+- **Thème clair par défaut** : `data-theme="light"` sans préférence enregistrée, thème sombre
+  conservé par le bouton ; jetons clairs de TerraVidhal UI (`#fafafa`, surfaces blanches `#fff`,
+  filets fins `#e4e4e7`, encre zinc `#18181b`, accent bleu `#2563eb`), contrastes ≥ 4,5:1.
+- **Cadre de console PrequelUI Memories** : parmi les cinq tableaux de bord examinés en clair
+  (`encore`, `essence`, `focus`, `memories`, `origin`), **Memories** (support desk) est choisi et
+  recopié en HTML/CSS/JS sans React : barre latérale de navigation (Tableau de bord, Guichet,
+  Approbations avec compteur, Traces, À propos), en-tête collant avec recherche (menu de commandes
+  ⌘K) et profil, cartes de chiffres, panneaux blancs bordés, badges, tableaux, graphiques SVG.
+  La barre latérale devient un tiroir animé à 390 px. Une page `/ui/traces` liste les traces
+  récentes ; le tableau de bord affiche les demandes par jour et par catégorie en SVG et le
+  tableau des demandes récentes. L'or reste réservé à la validation humaine.
+- **Captures** : 24 captures régénérées dans `docs/captures/` (`login`, `dashboard`, `chat`,
+  `approvals`, `trace`, `about` en 1440 × 900 et 390 × 844, clair et sombre) plus
+  `reference-prequelui.png` (Memories, 1440 × 900, clair). Le bandeau « Mode démo » est masqué
+  uniquement pour les captures via `CONSOLE_SHOW_DEMO_BANNER=false`, sans appel LLM. Anciennes
+  captures et `reference-tvui.png` supprimées.
+- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `node --check` OK, `pytest`
+  122 passés + 1 E2E ignoré sans `RUN_E2E=1`, aucun débordement horizontal à 390 px, inspection
+  visuelle de chaque capture. Aucun push ni déploiement.
+- **À vérifier en ligne par Claude** : ouvrir `/` et `/ui/` en anonyme (connexion), contrôler le
+  thème clair par défaut et le bouton sombre, le tiroir latéral à 390 px, le compteur
+  d'approbations superviseur, le graphique SVG du tableau de bord, les sources numérotées du
+  guichet et la file d'approbations avec l'or réservé à la validation humaine ; vérifier le
+  rechargement de `app.css?v=...` et `app.js?v=...`.
+
 ## Passe 4 (20/12) : allure TerraVidhal UI
 
 - **Ce qui a changé** : accueil public sur `/ui/login` (la route de connexion devient l'accueil,

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Erreur {{ status_code | default('') }}{% endblock %}
+{% block header_title %}Erreur{% endblock %}
 {% block content %}
-<section class="error-block" aria-labelledby="error-title">
+<section class="error-block panel" aria-labelledby="error-title">
   {% if status_code %}<p class="meta-line mono">Erreur {{ status_code }}</p>{% endif %}
   <h1 id="error-title">{{ title }}</h1>
   <p class="lead">{{ message }}</p>

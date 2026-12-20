@@ -63,6 +63,7 @@ def test_llm_and_metrics_defaults_are_safe() -> None:
     assert settings.llm_user_daily_quota >= 1
     assert settings.metrics_token.get_secret_value() == ""
     assert settings.public_demo is True
+    assert settings.console_show_demo_banner is True
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None, llm_max_output_tokens=100)

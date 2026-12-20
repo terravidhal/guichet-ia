@@ -211,17 +211,17 @@ def test_web_console_playwright_flow_and_captures(
             login_page.goto(f"{e2e_base_url}/ui/login")
             expect(
                 login_page.get_by_role(
-                    "heading", name="Chaque demande, le bon agent, la bonne source."
+                    "heading", name="Le guichet interne de PariDemo."
                 )
             ).to_be_visible()
             expect(login_page.get_by_text("Mode démo").first).to_be_visible()
             login_page.keyboard.press("Tab")
             expect(login_page.locator(".skip-link")).to_be_focused()
             login_page.locator("h1").click()
-            _screenshot(login_page, "accueil-1440-light.png")
+            _screenshot(login_page, "login-1440-light.png")
             login_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(login_page)
-            _screenshot(login_page, "accueil-390-light.png")
+            _screenshot(login_page, "login-390-light.png")
             login_page.set_viewport_size({"width": 1440, "height": 900})
             login_page.goto(f"{e2e_base_url}/a-propos")
             expect(
@@ -371,8 +371,8 @@ def test_web_console_playwright_flow_and_captures(
             browser.close()
 
     expected_captures = {
-        "accueil-1440-light.png",
-        "accueil-390-light.png",
+        "login-1440-light.png",
+        "login-390-light.png",
         "dashboard-1440-light.png",
         "dashboard-390-light.png",
         "chat-1440-light.png",

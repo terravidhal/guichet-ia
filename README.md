@@ -14,42 +14,42 @@ Sans clé LLM, l'application bascule automatiquement en **mode demo déterminist
 Suivi détaillé des jalons : [`SUIVI.md`](SUIVI.md) · Bilan de l'étape : [`BILAN-GUICHET.md`](BILAN-GUICHET.md) ·
 Décisions d'architecture (ADR) : [`docs/DECISIONS.md`](docs/DECISIONS.md) · Tenue en charge : [`docs/ECHELLE.md`](docs/ECHELLE.md).
 
-## Captures de l'accueil et de la console
+## Captures de la connexion et de la console
 
-Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thèmes sombre
-par défaut et clair) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026 lors
-de la vérification finale de l'allure TerraVidhal UI. Les 24 fichiers couvrent `accueil`, `chat`,
-`approvals`, `trace`, `dashboard` et `about` en `-1440-light.png`, `-1440-dark.png`,
-`-390-light.png` et `-390-dark.png`. La capture de la référence TVUI (`reference-tvui.png`,
-1440 × 900) a été recapturée sur `https://terravidhalui.terravidhal.me` et conservée pour
-comparaison ; le site sombre par défaut affiche `#111113`, le ciel étoilé animé, le titre centré,
-la pilule dorée et les captures de la console encadrées. Les cadres de l'accueil utilisent des
-copies régénérées des captures réelles de la console dans `app/web/static/captures/` (dont les
-deux tuiles carrées 1000 × 1000).
+Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thème clair par
+défaut et thème sombre) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026
+avec le cadre de console recopié du tableau de bord PrequelUI **Memories** (support desk). Les
+24 captures couvrent `login`, `dashboard`, `chat`, `approvals`, `trace` et `about` en
+`-1440-light.png`, `-1440-dark.png`, `-390-light.png` et `-390-dark.png`. La référence
+`reference-prequelui.png` (1440 × 900, clair) est la capture de
+`https://prequelui.terravidhal.me/dashboards/memories` prise le 20 décembre 2026 pour comparaison :
+barre latérale, en-tête avec recherche et profil, cartes de chiffres, graphiques et tableaux. La
+bannière « Mode démo » est masquée uniquement pour ces captures via
+`CONSOLE_SHOW_DEMO_BANNER=false`, sans appel LLM.
 
-| Accueil public (sombre) | Accueil public (clair) |
+| Connexion (clair) | Connexion (sombre) |
 |---|---|
-| [![Accueil sombre](docs/captures/accueil-1440-dark.png)](docs/captures/accueil-1440-dark.png) | [![Accueil clair](docs/captures/accueil-1440-light.png)](docs/captures/accueil-1440-light.png) |
+| [![Connexion claire](docs/captures/login-1440-light.png)](docs/captures/login-1440-light.png) | [![Connexion sombre](docs/captures/login-1440-dark.png)](docs/captures/login-1440-dark.png) |
 
-| Guichet de demandes | File d'approbations (superviseur) |
+| Tableau de bord (clair) | Guichet avec réponse sourcée (clair) |
 |---|---|
-| [![Guichet](docs/captures/chat-1440-dark.png)](docs/captures/chat-1440-dark.png) | [![Approbations](docs/captures/approvals-1440-dark.png)](docs/captures/approvals-1440-dark.png) |
+| [![Tableau de bord clair](docs/captures/dashboard-1440-light.png)](docs/captures/dashboard-1440-light.png) | [![Guichet clair](docs/captures/chat-1440-light.png)](docs/captures/chat-1440-light.png) |
 
-| Trace d'une demande | Tableau de bord |
+| File d'approbations (superviseur, clair) | Trace d'une demande (clair) |
 |---|---|
-| [![Trace](docs/captures/trace-1440-dark.png)](docs/captures/trace-1440-dark.png) | [![Tableau de bord](docs/captures/dashboard-1440-dark.png)](docs/captures/dashboard-1440-dark.png) |
+| [![Approbations claires](docs/captures/approvals-1440-light.png)](docs/captures/approvals-1440-light.png) | [![Trace claire](docs/captures/trace-1440-light.png)](docs/captures/trace-1440-light.png) |
 
-| Page publique À propos | Accueil mobile (390 px, sombre) |
+| À propos (clair) | Tableau de bord (sombre) |
 |---|---|
-| [![À propos](docs/captures/about-1440-dark.png)](docs/captures/about-1440-dark.png) | [![Accueil mobile](docs/captures/accueil-390-dark.png)](docs/captures/accueil-390-dark.png) |
+| [![À propos clair](docs/captures/about-1440-light.png)](docs/captures/about-1440-light.png) | [![Tableau de bord sombre](docs/captures/dashboard-1440-dark.png)](docs/captures/dashboard-1440-dark.png) |
 
-| Guichet mobile (clair) | File d'approbations mobile (clair) |
+| Connexion mobile (clair) | Guichet mobile (clair) |
 |---|---|
-| [![Guichet mobile clair](docs/captures/chat-390-light.png)](docs/captures/chat-390-light.png) | [![Approbations mobile clair](docs/captures/approvals-390-light.png)](docs/captures/approvals-390-light.png) |
+| [![Connexion mobile claire](docs/captures/login-390-light.png)](docs/captures/login-390-light.png) | [![Guichet mobile clair](docs/captures/chat-390-light.png)](docs/captures/chat-390-light.png) |
 
-| Référence TerraVidhal UI (1440 × 900) | Accueil mobile (390 px, clair) |
+| Référence PrequelUI Memories (1440 × 900) | Tableau de bord mobile (clair) |
 |---|---|
-| [![Référence TVUI](docs/captures/reference-tvui.png)](docs/captures/reference-tvui.png) | [![Accueil mobile clair](docs/captures/accueil-390-light.png)](docs/captures/accueil-390-light.png) |
+| [![Référence PrequelUI](docs/captures/reference-prequelui.png)](docs/captures/reference-prequelui.png) | [![Tableau de bord mobile clair](docs/captures/dashboard-390-light.png)](docs/captures/dashboard-390-light.png) |
 
 ## Schéma d'architecture
 
@@ -168,8 +168,8 @@ Au démarrage, le service `migrate` applique Alembic, charge le seed idempotent 
 17 documents (embeddings locaux mis en cache dans un volume partagé), puis s'arrête ; `app` et
 `worker` démarrent après son succès. Ouvrir :
 
-- console interne : <http://localhost:8000/ui/> ;
-- page d'accueil publique (sans connexion) : <http://localhost:8000/ui/login> ;
+- console interne : <http://localhost:8000/ui/> (les visiteurs anonymes mènent à la connexion) ;
+- page de connexion publique (sans connexion) : <http://localhost:8000/ui/login> ;
 - page publique À propos : <http://localhost:8000/a-propos> ;
 - Swagger / OpenAPI : <http://localhost:8000/docs> ;
 - sondes : `/health/live`, `/health/ready` ; métriques : `/metrics` (jeton `METRICS_TOKEN` ou
@@ -222,7 +222,7 @@ Créés par `make seed` (mots de passe de démo uniquement, hachés en Argon2id 
 | `superviseur@paridemo.test` | `superviseur_support` | `agent superviseur` | `Demo-Superviseur-2026!` |
 | `admin@paridemo.test` | `admin` | `admin` | `Demo-Admin-2026!` |
 
-Ces trois comptes et leurs mots de passe sont **affichés sur la page d'accueil publique
+Ces trois comptes et leurs mots de passe sont **affichés sur la page de connexion publique
 `/ui/login`** (section « Comptes de démonstration ») quand `PUBLIC_DEMO=true` (valeur par défaut pour la vitrine) ; un administrateur
 dispose aussi d'un bouton « Remettre la démo à zéro » sur le tableau de bord pour restaurer les
 données de départ et laisser une trace d'audit `demo.reset`. En API, obtenir un jeton :
@@ -439,7 +439,7 @@ app/guardrails/   masquage PII, détection injection/jeu problématique, garde-f
 app/audit/        journal chaîné, partitions mensuelles, purge planifiée et ancres
 app/core/         config 12-factor, sécurité/JWT, logs JSON, télémétrie, métriques, rate limit Redis, client LLM résilient
 app/db/           modèles SQLAlchemy, sessions async, seed, migrations Alembic 0001–0009
-app/web/          console Jinja2/JS natif (guichet, approbations, trace, documents, dashboard, à-propos)
+app/web/          console Jinja2/JS natif (connexion, tableau de bord, guichet, approbations, traces, documents, à-propos)
 app/worker.py     worker arq séparé (ingestion / réindexation, cron de rétention de l'audit)
 corpus/           17 documents Markdown fictifs ; seed/ agences, employés, clients, tickets, paiements
 evals/            47 cas d'évaluation + rapport RESULTATS.md ; loadtests/ harnais Locust + résultats

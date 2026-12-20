@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}À propos{% endblock %}
+{% block header_title %}À propos{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
@@ -7,11 +8,15 @@
     <p class="lead">Assistant interne fictif de PariDemo, opérateur de paris hippiques et sportifs d'Afrique centrale : chaque demande est classée, routée vers le bon agent, répondue avec des sources vérifiables et tracée.</p>
   </div>
   <div class="actions-row">
+    {% if employee %}
+    <a class="btn solid" href="/ui/chat">Ouvrir le guichet</a>
+    {% else %}
     <a class="btn solid" href="/ui/login">Ouvrir la démo</a>
+    {% endif %}
   </div>
 </header>
 
-<section class="section-block" aria-labelledby="six-lines-title">
+<section class="panel" aria-labelledby="six-lines-title">
   <h2 id="six-lines-title">Ce que montre le projet</h2>
   <ol class="about-lines">
     <li>Un guichet interne fictif pour PariDemo (opérateur de paris d'Afrique centrale) : une demande client est classée et routée vers le bon agent IA.</li>
@@ -23,7 +28,7 @@
   </ol>
 </section>
 
-<section class="section-block" aria-labelledby="schema-title">
+<section class="panel" aria-labelledby="schema-title">
   <h2 id="schema-title">Schéma du parcours d'une demande</h2>
   <figure class="about-schema">
     <div class="schema-flow" role="img" aria-label="Demande déposée par un conseiller, filtrage des garde-fous et routage LangGraph, recherche RAG hybride et outils Pydantic, validation humaine pour les actions sensibles, réponse sourcée et journal d'audit chaîné.">
@@ -61,7 +66,7 @@
   </figure>
 </section>
 
-<section class="section-block about-repo" aria-labelledby="repo-title">
+<section class="panel about-repo" aria-labelledby="repo-title">
   <h2 id="repo-title">Code et documentation</h2>
   <p>Le dépôt contient le code, les 17 documents fictifs du corpus, les tests, les évaluations, les captures et les guides de compréhension.</p>
   <p><a class="btn ghost" href="https://github.com/terravidhal/guichet-ia" target="_blank" rel="noopener noreferrer">Voir le dépôt GitHub</a></p>
