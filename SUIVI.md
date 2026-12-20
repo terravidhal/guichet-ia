@@ -1606,3 +1606,16 @@ d'abonnement/SaaS (revenus, clients, réglages). La capture de référence de Me
   captures ou une mise en ligne où ce message ne convient pas.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit
   (`terravidhal <infiniterraetincelle@gmail.com>`), Claude déploie et vérifie en ligne.
+
+### Vérification finale
+
+- `ruff check app tests evals loadtests` OK, `mypy app tests evals` OK (95 fichiers),
+  `node --check app/web/static/app.js` OK.
+- `pytest -q` : 122 passés, 1 E2E ignoré sans `RUN_E2E=1`.
+- `python -m app.eval` : Hit@3 1,00, MRR 0,8333, refus 1,00, 0 échec ; `python -m evals.run_eval` :
+  47 cas, routage 100 %, rappel@5 100 %, refus 100 %, injections bloquées 13/13.
+- Application relancée sur `127.0.0.1:8101` (`LLM_API_KEY=""`, `CONSOLE_SHOW_DEMO_BANNER=false`),
+  démo remise à zéro, captures régénérées avec Playwright (Chromium 1259) pour `login`, `chat`
+  (réponse sourcée), `dashboard`, `approvals` (superviseur), `trace` et `about` en 1440 × 900 et
+  390 × 844, clair et sombre ; aucun débordement horizontal à 390 px, relecture visuelle des 24
+  fichiers, `reference-prequelui.png` (Memories, clair, 1440 × 900) conservée et comparée.
