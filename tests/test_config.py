@@ -28,9 +28,7 @@ def test_psycopg_url_is_normalized_to_asyncpg() -> None:
         _env_file=None,
         database_url="postgresql+psycopg://user:pass@localhost:5432/guichet",
     )
-    assert settings.async_database_url == (
-        "postgresql+asyncpg://user:pass@localhost:5432/guichet"
-    )
+    assert settings.async_database_url == ("postgresql+asyncpg://user:pass@localhost:5432/guichet")
 
 
 def test_production_rejects_dummy_jwt_secret() -> None:
@@ -56,9 +54,10 @@ def test_unsupported_database_scheme_is_rejected() -> None:
 
 def test_llm_and_metrics_defaults_are_safe() -> None:
     settings = Settings(_env_file=None)
-    assert settings.llm_base_url == "https://openrouter.ai/api/v1"
-    assert settings.llm_model == "nvidia/nemotron-3.5-lightning:free"
-    assert settings.llm_fallback_model == "nvidia/nemotron-3.5-super-vl:free"
+    assert settings.llm_base_url == "https://opencode.ai/inference/go/openai/v1"
+    assert settings.llm_model == "deepseek-v4.1-flash"
+    assert settings.llm_fallback_model == ""
+    assert settings.llm_extra_body == {"thinking": {"type": "disabled"}}
     assert settings.llm_max_output_tokens >= 800
     assert settings.llm_daily_quota >= 1
     assert settings.llm_user_daily_quota >= 1

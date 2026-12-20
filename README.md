@@ -68,7 +68,7 @@ flowchart LR
 
   subgraph IA["IA"]
     EMB["fastembed local multilingue<br/>384 dims (cache .cache/)"]
-    LLM["OpenRouter / OpenAI-compatible<br/>secours + quotas (si LLM_API_KEY)"]
+    LLM["DeepSeek (API compatible OpenAI)<br/>quotas + secours optionnel (si LLM_API_KEY)"]
     DEMO["Mode demo déterministe<br/>(sans clé)"]
   end
 
@@ -159,10 +159,14 @@ Au démarrage, le service `migrate` applique Alembic, charge le seed idempotent 
 
 Sans clé `LLM_API_KEY`, le mode demo est utilisé. Pour brancher un LLM compatible OpenAI, définir
 `LLM_BASE_URL`, `LLM_API_KEY` et `LLM_MODEL` ; le secours reprend la base et la clé du principal
-si `LLM_FALLBACK_BASE_URL` / `LLM_FALLBACK_API_KEY` sont vides. Défauts pour OpenRouter :
-`https://openrouter.ai/api/v1`, principal `nvidia/nemotron-3.5-lightning:free`, secours
-`nvidia/nemotron-3.5-super-vl:free`. Modèles à raisonnement : au moins 800 jetons de sortie
-(`LLM_MAX_OUTPUT_TOKENS=1200`), raisonnement retiré, repli JSON texte validé Pydantic (nouvelle
+si `LLM_FALLBACK_BASE_URL` / `LLM_FALLBACK_API_KEY` sont vides (aucun secours par défaut).
+Fournisseur par défaut : **DeepSeek V4.1 Flash** via OpenCode Go
+(`https://opencode.ai/inference/go/openai/v1`, modèle `deepseek-v4.1-flash`). Les réglages propres
+au fournisseur restent hors du code : `LLM_EXTRA_BODY` (JSON ajouté à chaque requête ; par défaut
+`{"thinking": {"type": "disabled"}}`, environ 1 s par appel) et `LLM_EXTRA_HEADERS` (JSON ; OpenCode
+Go demande `x-opencode-session`, un UUID quelconque). Changer de fournisseur = changer ces
+variables, sans toucher au code. Au moins 800 jetons de sortie (`LLM_MAX_OUTPUT_TOKENS=1200`),
+raisonnement retiré, repli JSON texte validé Pydantic (nouvelle
 tentative si invalide), nouvelles tentatives sur 429/5xx/timeouts, secours, quotas journaliers
 `LLM_DAILY_QUOTA` et `LLM_USER_DAILY_QUOTA` dans Redis. Aucun secret n'est copié dans l'image
 (`Dockerfile` multi-étapes non root, `.dockerignore` excluant `.env*`).
@@ -375,10 +379,11 @@ préchargés et cache RAG invalidé à l'ingestion.
 
 ## Limites honnêtes et points à connaître
 
-- **Mode live non validé faute de clé** : le client compatible OpenAI/OpenRouter, les retries
-  429/5xx/timeouts, le secours, les quotas, le repli JSON texte validé Pydantic et la vérification
-  des citations sont testés avec de faux clients et de faux transports, sans réseau ; aucun appel
-  réel à un fournisseur n'a été effectué. Le **disjoncteur partagé Redis** reste décrit dans
+- **Mode live validé le 20 décembre 2026** avec DeepSeek V4.1 Flash, dans la pile Docker Compose
+  complète : question chiffrée sourcée (net 735 000 FCFA), réclamation avec ticket, remboursement
+  en attente d'approbation, injection refusée (2 à 9 s par demande). Les cas d'erreur (429/5xx,
+  timeouts, secours, quotas, JSON invalide) restent testés avec de faux transports, sans réseau.
+  Les quotas journaliers protègent le budget : au-delà, la demande est escaladée, jamais devinée. Le **disjoncteur partagé Redis** reste décrit dans
   l'ADR-006 et n'est pas encore câblé dans ce client.
 - **Rétention de l'audit** : le job planifié crée les partitions futures, purge les partitions
   échues et laisse une trace chaînée avec ancres ; l'archivage froid externe

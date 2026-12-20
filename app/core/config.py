@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
-from typing import Literal
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import Field, SecretStr, model_validator
@@ -66,23 +66,26 @@ class Settings(BaseSettings):
     retrieval_rrf_k: int = 60
     retrieval_cache_ttl_seconds: int = 300
 
-    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     llm_api_key: SecretStr = SecretStr("")
-    llm_model: str = "nvidia/nemotron-3.5-lightning:free"
+    llm_model: str = "deepseek-v4.1-flash"
     llm_timeout_seconds: float = 40.0
     llm_max_retries: int = 2
     llm_backoff_base_seconds: float = 0.5
     llm_backoff_max_seconds: float = 4.0
     llm_max_output_tokens: int = Field(default=1200, ge=800)
-    # Reasoning models think before answering: 7-12 s per call on the free tier,
-    # 0.4 s with thinking switched off, same routing. "off"/"low" go out as
-    # OpenRouter's reasoning field; "default" sends nothing (other providers).
-    llm_reasoning: Literal["default", "off", "low"] = "off"
+    # Provider-specific extras, kept out of the code so any OpenAI-compatible API
+    # works: fields merged into every request body (DeepSeek: no thinking step,
+    # 1.2 s per call) and extra request headers (JSON objects in the environment).
+    llm_extra_body: dict[str, Any] = Field(
+        default_factory=lambda: {"thinking": {"type": "disabled"}}
+    )
+    llm_extra_headers: dict[str, str] = Field(default_factory=dict)
     llm_daily_quota: int = Field(default=200, ge=1)
     llm_user_daily_quota: int = Field(default=50, ge=1)
     llm_fallback_base_url: str = ""
     llm_fallback_api_key: SecretStr = SecretStr("")
-    llm_fallback_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    llm_fallback_model: str = ""
     llm_circuit_failure_threshold: int = 5
     llm_circuit_recovery_seconds: int = 30
     llm_circuit_half_open_max_calls: int = 1

@@ -343,6 +343,7 @@ class LLMClient:
         last_error: LLMError | None = None
         for attempt in range(attempts):
             payload: dict[str, Any] = {
+                **settings.llm_extra_body,
                 "model": target.model,
                 "messages": [
                     {"role": message["role"], "content": message["content"]} for message in messages
@@ -350,10 +351,6 @@ class LLMClient:
                 "temperature": temperature,
                 "max_tokens": current_max_tokens,
             }
-            if settings.llm_reasoning == "off":
-                payload["reasoning"] = {"enabled": False}
-            elif settings.llm_reasoning == "low":
-                payload["reasoning"] = {"effort": "low"}
             if response_format is not None:
                 payload["response_format"] = response_format
             if tools:
@@ -361,8 +358,12 @@ class LLMClient:
                 payload["tool_choice"] = tool_choice or "auto"
             url = target.base_url.rstrip("/") + "/chat/completions"
             headers = {
+                **settings.llm_extra_headers,
                 "Authorization": f"Bearer {target.api_key}",
                 "Content-Type": "application/json",
+                # Some gateways sit behind Cloudflare, which rejects default
+                # library user agents (error 1010).
+                "User-Agent": f"guichet-ia/{settings.app_version}",
             }
             retry_after: float | None = None
             retryable = False
