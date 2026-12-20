@@ -284,6 +284,56 @@
     return card;
   }
 
+  function initTheme() {
+    const root = document.documentElement;
+    const buttons = document.querySelectorAll("[data-theme-toggle]");
+    if (!buttons.length) return;
+
+    function apply(theme, persist) {
+      const next = theme === "dark" ? "dark" : "light";
+      root.dataset.theme = next;
+      root.classList.toggle("isdark", next === "dark");
+      const label = next === "dark" ? "Passer au thème clair" : "Passer au thème sombre";
+      for (const button of buttons) {
+        button.setAttribute("aria-label", label);
+        button.setAttribute("title", label);
+      }
+      if (persist) {
+        try {
+          localStorage.setItem("guichet-theme", next);
+        } catch (_storageError) {
+          /* Theme still applies for this page when storage is unavailable. */
+        }
+      }
+    }
+
+    apply(root.dataset.theme === "dark" ? "dark" : "light", false);
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        apply(root.dataset.theme === "dark" ? "light" : "dark", true);
+      });
+    }
+  }
+
+  function initDemoAccounts() {
+    const emailInput = document.getElementById("email");
+    const passwordInput = document.getElementById("password");
+    if (!emailInput || !passwordInput) return;
+    const status = document.getElementById("login-status");
+    const submit = document.querySelector("#login-form button[type=submit]");
+    for (const button of document.querySelectorAll(".use-demo-account")) {
+      button.addEventListener("click", () => {
+        emailInput.value = button.dataset.email || "";
+        passwordInput.value = button.dataset.password || "";
+        if (status) {
+          status.textContent = "Identifiants de démonstration insérés dans le formulaire.";
+        }
+        if (submit) submit.focus();
+        else emailInput.focus();
+      });
+    }
+  }
+
   function initChat() {
     const form = document.getElementById("chat-form");
     if (!form) return;
@@ -419,5 +469,9 @@
     });
   }
 
-  document.addEventListener("DOMContentLoaded", initChat);
+  document.addEventListener("DOMContentLoaded", () => {
+    initTheme();
+    initDemoAccounts();
+    initChat();
+  });
 })();

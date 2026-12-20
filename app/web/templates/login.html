@@ -3,58 +3,46 @@
 {% block content %}
 <section class="login-layout" aria-labelledby="login-title">
   <div class="login-intro">
-    <p class="eyebrow">Assistant interne multi-agents</p>
-    <h1 id="login-title">Le guichet qui classe, sour&shy;ce et fait valider les demandes.</h1>
-    <p class="lead">Les conseillers service client et agences déposent une question ou une demande. Guichet IA l'envoie au bon agent, répond avec ses sources et n'exécute les actions sensibles qu'après validation d'un superviseur.</p>
-    <ul class="feature-list">
-      <li>Réponses ancrées sur 17 documents internes, sources cliquables.</li>
-      <li>Outils métier autorisés, actions sensibles à double contrôle humain.</li>
-      <li>Chaque étape tracée avec sa durée dans le journal d'audit.</li>
-    </ul>
+    <h1 id="login-title">Le guichet qui classe, source et fait valider les demandes.</h1>
+    <p>Les conseillers déposent une question ou une demande : le bon agent répond avec ses sources, et les actions sensibles attendent la validation d'un superviseur.</p>
   </div>
-  <div class="card login-card">
+  <div class="login-panel">
     <h2>Connexion</h2>
-    <p class="muted-text">Utilisez votre compte employé de démonstration.</p>
     {% if error %}
     <div class="alert alert-danger" role="alert">{{ error }}</div>
     {% endif %}
-    <form method="post" action="/ui/login" class="stack-form">
+    <form id="login-form" method="post" action="/ui/login" class="stack-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="next" value="{{ next }}">
-      <label for="email">Adresse e-mail professionnelle</label>
-      <input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" required>
-
-      <label for="password">Mot de passe</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required>
-
-      <button type="submit" class="btn btn-primary btn-block">Se connecter</button>
+      <div class="field">
+        <label for="email">Adresse e-mail professionnelle</label>
+        <input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="password">Mot de passe</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn solid block">Se connecter</button>
     </form>
     <p class="form-hint">Démonstration publique fictive : utilisez l'un des comptes ci-dessous. <a href="/a-propos">À propos du projet</a>.</p>
+    <p id="login-status" class="sr-only" role="status" aria-live="polite"></p>
     {% if demo_accounts %}
     <section class="demo-accounts" aria-labelledby="demo-accounts-title">
-      <h3 id="demo-accounts-title">Comptes de démonstration</h3>
+      <div class="rule"></div>
+      <h2 id="demo-accounts-title">Comptes de démonstration</h2>
       <p class="muted-text">Un compte par rôle ; mots de passe de démonstration affichés uniquement pour cette vitrine fictive.</p>
-      <div class="table-scroll">
-        <table class="data-table stack-table demo-table">
-          <caption class="sr-only">Comptes de démonstration et mots de passe</caption>
-          <thead>
-            <tr>
-              <th scope="col">Rôle</th>
-              <th scope="col">E-mail</th>
-              <th scope="col">Mot de passe</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for account in demo_accounts %}
-            <tr>
-              <td data-label="Rôle"><strong>{{ account.label }}</strong></td>
-              <td data-label="E-mail"><code>{{ account.email }}</code></td>
-              <td data-label="Mot de passe"><code>{{ account.password }}</code></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+      <ul class="rows demo-rows">
+        {% for account in demo_accounts %}
+        <li class="row demo-row">
+          <div class="row-main">
+            <strong>{{ account.label }}</strong>
+            <span class="mono">{{ account.email }}</span>
+            <span class="mono muted">{{ account.password }}</span>
+          </div>
+          <button type="button" class="btn ghost sm use-demo-account" data-email="{{ account.email }}" data-password="{{ account.password }}" aria-label="Utiliser le compte {{ account.label }}">Utiliser</button>
+        </li>
+        {% endfor %}
+      </ul>
     </section>
     {% endif %}
   </div>

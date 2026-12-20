@@ -124,6 +124,10 @@ async def test_console_login_cookies_dashboard_and_logout(
     assert test_settings.seed_admin_password.get_secret_value() in login_page.text
     assert 'lang="fr"' in login_page.text
     assert "guichet_csrf" in login_page.headers.get("set-cookie", "")
+    assert "guichet-theme" in login_page.text
+    assert "data-theme-toggle" in login_page.text
+    assert "use-demo-account" in login_page.text
+    assert login_page.text.count("Utiliser</button>") == 3
 
     missing_csrf = await client.post(
         "/ui/login",
@@ -187,6 +191,13 @@ async def test_console_login_cookies_dashboard_and_logout(
     static_css = await client.get("/ui/static/app.css")
     assert static_css.status_code == 200
     assert "--accent" in static_css.text
+    assert "light-dark(" in static_css.text
+    assert "@font-face" in static_css.text
+    assert "fonts.googleapis" not in static_css.text
+    assert "fonts.gstatic" not in static_css.text
+    static_font = await client.get("/ui/static/fonts/geist-latin-wght-normal.woff2")
+    assert static_font.status_code == 200
+    assert static_font.content.startswith(b"wOF2")
     static_js = await client.get("/ui/static/app.js")
     assert static_js.status_code == 200
     assert "appendAnswerWithCitations" in static_js.text

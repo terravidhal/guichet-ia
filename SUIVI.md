@@ -1084,3 +1084,81 @@
 - **Mesures de charge** : les résultats Locust versionnés sont ceux de l'étape précédente (mode
   démo, latence simulée, machine partagée) ; le harnais a été converti en FCFA mais non relancé.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape style 1 : socle TerraVidhal UI, base et page de connexion
+
+### Fait
+
+- **Références lues** : `PRODUCT.md`, `app/tvui.css` (variables `:root` reprises à l'identique), `app/layout.tsx`
+  (Cal Sans, Geist, Geist Mono), `components/site-header.tsx`, `components/site-footer.tsx` et
+  `components/theme-button.tsx` de TerraVidhal UI. Les dossiers `node_modules/.next` de ce dépôt
+  étaient absents ; les polices ont été récupérées depuis les fichiers officiels Google Fonts
+  (sous-ensemble latin) et stockées dans le dépôt.
+- **Polices locales** (`app/web/static/fonts/`) : `cal-sans-latin-400-normal.woff2`,
+  `geist-latin-wght-normal.woff2` (variable 100–900), `geist-mono-latin-wght-normal.woff2`
+  (variable 100–900). `@font-face` locaux avec `font-display: swap`, aucune requête vers Google
+  Fonts ni vers un CDN. Licences vérifiées et conservées dans `app/web/static/fonts/LICENCES.txt` :
+  - Cal Sans : SIL Open Font License 1.1, Copyright 2021 The Cal Sans Project Authors
+    (https://github.com/calcom/sans) ;
+  - Geist : SIL Open Font License 1.1, Copyright 2024 The Geist Project Authors
+    (https://github.com/vercel/geist-font) ;
+  - Geist Mono : SIL Open Font License 1.1, Copyright 2024 The Geist Project Authors
+    (https://github.com/vercel/geist-font).
+  `pyproject.toml` inclut `web/static/fonts/*` dans les `package-data`.
+- **Jetons et thèmes** (`app/web/static/app.css`) : variables zinc de `tvui.css` reprises exactement
+  (`--bg`, `--surface`, `--line`, `--line2`, `--ink`, `--muted`, `--accent`, `--gold`, `--dot`,
+  `--soft`, `--foil`, `--onfoil`, `--goldglow`) en `light-dark()`, `data-theme` clair/sombre,
+  `color-scheme` explicite, variables d'état sobres (`--success`, `--danger`) et polices
+  `--font-cal`, `--font-geist`, `--font-mono`. Contrastes du texte vérifiés ≥ 4,5:1 dans les deux
+  thèmes (accent 4,95/4,82, or 5,68/9,70, succès 6,83/11,62, danger 6,20/9,33, atténué 7,41/6,91).
+- **Bouton de thème** : bouton pilule avec icônes soleil/lune (SVG inline), bascule
+  `data-theme`/`.isdark`, mémorisation `localStorage["guichet-theme"]` et application avant le
+  premier rendu par un script inline dans `<head>` (aucun flash). Sans préférence enregistrée,
+  le thème suit `prefers-color-scheme` (clair par défaut).
+- **Socle de mise en page** : cadre central max 1120 px avec bordures fines à gauche et à droite,
+  séparateurs `.rule` avec les « + » aux extrémités, en-tête collant fin (60 px) avec la marque
+  « Guichet IA » à gauche, navigation à état `aria-current`, utilisateur/rôle/déconnexion, pied de
+  page avec filet et mention fictive. Bannière « Mode démo » neutre (jamais dorée). Boutons pilule
+  `.btn`, `.btn.solid` (encre sur fond), `.btn.ghost` et alias des classes existantes pour les
+  autres pages ; contrôle segmenté `.seg` ; listes `.rows`/`.row` séparées par des filets ;
+  formulaires, tableaux, badges d'état avec texte et couleur ; focus visible en `--accent` ;
+  `prefers-reduced-motion` respecté.
+- **Or réservé à la validation humaine** : `.badge-warning` (attente de validation / superviseur)
+  et `.callout-warning` (validation requise) utilisent `--gold` ; la bannière démo, les liens et
+  l'action principale utilisent `--accent` ; aucun autre usage de l'or.
+- **Base refaite** (`app/web/templates/base.html`) : structure `frame`/`pad`, en-tête collant,
+  bouton de thème, bannière démo, pied de page à filet, script de thème sans flash, préchargement
+  local de Geist ; les attributs et formulaires utilisés par les tests (`csrf-token`,
+  `data-can-supervise`, `csrf_token`, `logout`) sont conservés.
+- **Connexion refaite** (`app/web/templates/login.html`) : présentation courte à gauche (un titre
+  et une phrase, sans puces), formulaire à droite avec labels et noms de champs inchangés, puis
+  comptes de démonstration en lignes avec un bouton « Utiliser » par compte. `app.js` ajoute
+  `initDemoAccounts` (remplit e-mail et mot de passe, annonce via `aria-live`, place le focus sur
+  le bouton de connexion) et `initTheme` (bascule + persistance). Aucun `innerHTML`.
+- **CSS nettoyé** : anciens styles de l'en-tête, des cartes de connexion, des puces de
+  présentation et des éléments supprimés retirés ; cartes restantes aplaties (bordure fine, sans
+  ombre), coins resserrés, en-têtes de tableaux et sur-titres sans majuscules espacées, bordures
+  colorées sur un seul côté supprimées, listes de sources numérotées et messages du chat en lignes
+  séparées par des filets.
+- **Tests** (`tests/test_web_ui.py`) : assertions ajoutées sur le script de thème, le bouton de
+  thème, les trois boutons « Utiliser », la présence de `@font-face`/`light-dark()`, l'absence de
+  `fonts.googleapis`/`fonts.gstatic` dans le CSS et le service du fichier woff2 local.
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 240 .venv/bin/pytest tests/test_web_ui.py -q` → 7 passés.
+- `timeout 600 .venv/bin/pytest -q` → suite complète verte (1 test E2E ignoré sans `RUN_E2E=1`).
+- `node --check app/web/static/app.js` → syntaxe valide.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans les fichiers ajoutés.
+
+### Limites, raccourcis et points à connaître
+
+- **Autres pages** : le socle CSS et les jetons sont en place, mais les pages guichet, approbations,
+  trace, document, tableau de bord, à-propos et erreur gardent leur structure actuelle (restylée
+  par les classes partagées) ; leur refonte en registre/lignes est prévue aux étapes suivantes.
+- **Captures** : non régénérées à cette étape ; le test E2E reste ignoré par défaut.
+- **Polices** : sous-ensemble latin uniquement (suffisant pour le français) ; les fichiers
+  proviennent des woff2 officiels Google Fonts et restent sous SIL OFL 1.1.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

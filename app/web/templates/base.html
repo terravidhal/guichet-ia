@@ -1,10 +1,24 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}Console interne{% endblock %} · Guichet IA</title>
+  <script>
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem("guichet-theme"); } catch (error) {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      var root = document.documentElement;
+      root.dataset.theme = theme;
+      root.classList.toggle("isdark", theme === "dark");
+    })();
+  </script>
+  <link rel="preload" href="/ui/static/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/ui/static/app.css">
   {% block head_extra %}{% endblock %}
 </head>
@@ -12,48 +26,62 @@
   <a class="skip-link" href="#contenu">Aller au contenu principal</a>
   {% if demo_mode %}
   <div class="demo-banner" role="status">
-    <strong>Mode démo</strong>
-    <span>Aucun LLM configuré : réponses déterministes par règles et gabarits, aucun appel réseau LLM.</span>
+    <div class="frame pad demo-banner-in">
+      <strong>Mode démo</strong>
+      <span>Aucun LLM configuré : réponses déterministes par règles et gabarits, aucun appel réseau LLM.</span>
+    </div>
   </div>
   {% endif %}
-  <header class="site-header">
-    <div class="header-inner">
+  <header class="nav">
+    <div class="frame pad in">
       <a class="brand" href="{{ '/ui/' if employee else '/ui/login' }}" aria-label="Guichet IA, accueil">
-        <span class="brand-mark" aria-hidden="true">GI</span>
-        <span class="brand-text">
-          <span class="brand-name">Guichet IA</span>
-          <span class="brand-sub">PariDemo · espace interne fictif</span>
-        </span>
+        <svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="20" height="12" rx="2.5"/><path d="M5 7h12"/></svg>
+        Guichet IA
       </a>
       {% if employee %}
-      <nav class="main-nav" aria-label="Navigation principale">
-        <a href="/ui/" class="nav-link{{ ' is-active' if current_path == '/ui/' else '' }}"{% if current_path == '/ui/' %} aria-current="page"{% endif %}>Tableau de bord</a>
-        <a href="/ui/chat" class="nav-link{{ ' is-active' if current_path == '/ui/chat' else '' }}"{% if current_path == '/ui/chat' %} aria-current="page"{% endif %}>Gui&shy;chet</a>
+      <nav class="links" aria-label="Navigation principale">
+        <a href="/ui/"{% if current_path == '/ui/' %} aria-current="page"{% endif %}>Tableau de bord</a>
+        <a href="/ui/chat"{% if current_path == '/ui/chat' %} aria-current="page"{% endif %}>Guichet</a>
         {% if can_supervise %}
-        <a href="/ui/approvals" class="nav-link{{ ' is-active' if current_path == '/ui/approvals' else '' }}"{% if current_path == '/ui/approvals' %} aria-current="page"{% endif %}>Approbations</a>
+        <a href="/ui/approvals"{% if current_path == '/ui/approvals' %} aria-current="page"{% endif %}>Approbations</a>
         {% endif %}
-        <a href="/a-propos" class="nav-link{{ ' is-active' if current_path == '/a-propos' else '' }}"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
+        <a href="/a-propos"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
       </nav>
+      {% else %}
+      <nav class="links" aria-label="Navigation publique">
+        <a href="/a-propos"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
+      </nav>
+      {% endif %}
+      <span class="sp"></span>
+      <button type="button" class="ib tt" data-theme-toggle aria-label="Changer de thème" title="Changer de thème">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
+      </button>
+      {% if employee %}
       <div class="user-box">
         <span class="user-name">{{ employee.full_name }}</span>
         <span class="user-role">{{ employee.role }}</span>
         <form method="post" action="/ui/logout" class="logout-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn btn-ghost btn-small">Se déconnecter</button>
+          <button type="submit" class="btn ghost sm">Se déconnecter</button>
         </form>
       </div>
-      {% else %}
-      <nav class="main-nav" aria-label="Navigation publique">
-        <a href="/a-propos" class="nav-link{{ ' is-active' if current_path == '/a-propos' else '' }}"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
-      </nav>
       {% endif %}
     </div>
   </header>
-  <main id="contenu" class="page" tabindex="-1">
-    {% block content %}{% endblock %}
+  <main id="contenu" class="frame page" tabindex="-1">
+    <div class="pad page-inner">
+      {% block content %}{% endblock %}
+    </div>
   </main>
   <footer class="site-footer">
-    <p>Guichet IA — démonstration interne fictive. PariDemo, ses agences, clients et règles sont inventés.</p>
+    <div class="frame pad rule">
+      <div class="foot-in">
+        <span class="foot-brand">Guichet IA</span>
+        <p>Démonstration interne fictive. PariDemo, ses agences, clients et règles sont inventés.</p>
+        <a href="/a-propos">À propos</a>
+      </div>
+    </div>
   </footer>
   <script src="/ui/static/app.js" defer></script>
 </body>
