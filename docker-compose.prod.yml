@@ -1,4 +1,5 @@
-# Production stack for Coolify (or any host with a reverse proxy in front).
+# Production stack for Coolify (or any host with a reverse proxy in front):
+#   docker compose -f docker-compose.prod.yml up -d
 # Differences from the root docker-compose.yml (local development):
 # - no port published on the host: the proxy reaches `app` on the internal network;
 # - every secret comes from the environment and is required (no default password);
@@ -7,7 +8,7 @@ name: guichet-ia
 
 x-app-common: &app-common
   build:
-    context: ../..
+    context: .
     dockerfile: Dockerfile
     target: runtime
   environment: &app-environment
