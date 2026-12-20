@@ -134,7 +134,7 @@ _VECTOR_SQL = text(
     JOIN documents d
       ON d.id = c.document_id AND d.version = c.document_version
     WHERE d.status = 'active'
-    ORDER BY c.embedding <=> CAST(:vec AS vector), c.id
+    ORDER BY c.embedding <=> CAST(:vec AS vector), c.document_id, c.ordinal
     LIMIT :limit
     """
 )
@@ -156,7 +156,7 @@ _LEXICAL_SQL = text(
       ON d.id = c.document_id AND d.version = c.document_version
     WHERE d.status = 'active'
       AND c.tsv @@ to_tsquery('french', :tsq)
-    ORDER BY lexical_score DESC, c.id
+    ORDER BY lexical_score DESC, vector_score DESC, c.document_id, c.ordinal
     LIMIT :limit
     """
 )
@@ -330,9 +330,7 @@ async def retrieve(
         candidate = replace(candidate, lexical_coverage=coverage, rrf_score=rrf)
         if candidate.vector_score < settings.retrieval_min_score:
             continue
-        strongly_semantic = (
-            candidate.vector_score >= settings.retrieval_strong_vector_score
-        )
+        strongly_semantic = candidate.vector_score >= settings.retrieval_strong_vector_score
         supported_vector_floor = max(
             settings.retrieval_min_score,
             settings.retrieval_supported_min_vector_score,
@@ -345,7 +343,12 @@ async def retrieve(
             scored.append(candidate)
 
     scored.sort(
-        key=lambda item: (-item.rrf_score, -item.vector_score, str(item.chunk_id))
+        key=lambda item: (
+            -item.rrf_score,
+            -item.vector_score,
+            item.document_id,
+            item.ordinal,
+        )
     )
     selected: list[RetrievedPassage] = []
     seen_citations: set[str] = set()
