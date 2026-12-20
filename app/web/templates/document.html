@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ document.title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">Corpus documentaire interne · version {{ document.version }}</p>
+    <h1>{{ document.title }}</h1>
+    <p class="meta-line">
+      Document <code>{{ document.id }}</code>
+      {% if effective_date %}· en vigueur le {{ effective_date.strftime('%d/%m/%Y') }}{% endif %}
+      {% if tags %}· {{ tags | join(', ') }}{% endif %}
+    </p>
+  </div>
+  <a class="btn btn-secondary" href="/ui/chat">Retour au guichet</a>
+</div>
+<article class="card document-card">
+  <div class="doc-body">
+    {{ document_html }}
+  </div>
+</article>
+{% endblock %}

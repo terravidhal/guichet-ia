@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Erreur {{ status_code | default('') }}{% endblock %}
+{% block content %}
+<section class="card narrow-card error-card" aria-labelledby="error-title">
+  <p class="eyebrow">Guichet IA</p>
+  <h1 id="error-title">{{ title }}</h1>
+  <p class="lead">{{ message }}</p>
+  <div class="actions-row">
+    <a class="btn btn-primary" href="/ui/">Retour au tableau de bord</a>
+    {% if not employee %}<a class="btn btn-secondary" href="/ui/login">Se connecter</a>{% endif %}
+  </div>
+</section>
+{% endblock %}

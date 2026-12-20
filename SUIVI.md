@@ -529,3 +529,105 @@
 - **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour
   les jalons suivants et ne peuvent pas être exécutés ici.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape 6 : interface web interne
+
+### Fait
+
+- **Console Jinja2 + JS natif** (`app/web/`) servie par FastAPI, sans build ni chaîne Node :
+  `routes.py` (pages et actions), `deps.py` (cookie de session, CSRF double-submit, redirection
+  `next` sûre), `dashboard.py` (agrégats SQL), `trace.py` (étapes d'audit et durées), `documents.py`
+  (Markdown sûr et ancres), `labels.py` (libellés français), `templates/` et `static/app.css`,
+  `static/app.js`. `CONSOLE_ENABLED=false` retire la console et la redirection `/`, l'API reste
+  inchangée. Les gabarits et fichiers statiques sont déclarés dans `package-data`.
+- **Connexion et sécurité** : formulaire de connexion français, vérification Argon2id, audit des
+  échecs (`auth.login_failed`, surface `web_console`) et des succès, cookie JWT `HttpOnly`
+  `SameSite=Lax` (`Secure` selon `AUTH_COOKIE_SECURE`), scopes recalculés côté serveur à chaque
+  requête, jeton CSRF en cookie + champ caché ou en-tête `X-CSRF-Token`, rotation du jeton à la
+  connexion, déconnexion en POST protégée CSRF. Le chat et la décision d'approbation passent par
+  le limiteur Redis existant.
+- **Pages** :
+  - tableau de bord `/ui/` : demandes par catégorie (barres + tableau), part traitée sans humain
+    (définition affichée), approbations en attente et âge de la plus ancienne, refus des
+    garde-fous (hors sujet + sortie bloquée), temps moyen, répartition par statut, 12 demandes
+    récentes avec lien vers la trace, sélecteur de période 7/30/90/365 jours ;
+  - guichet `/ui/chat` : formulaire message + ticket/client optionnels, exemples cliquables,
+    `POST /ui/chat` JSON (CSRF + limiteur), conversation suivie, badge de l'agent et du statut,
+    citations `[document § section]` transformées en liens, sources cliquables (titre, section,
+    extrait, scores), outils mobilisés, encart « Validation humaine requise » et lien trace,
+    gestion des erreurs et redirection vers la connexion si la session a expiré ;
+  - approbations `/ui/approvals` (scope `superviseur`, `403` sinon) : file triée par ancienneté,
+    arguments proposés expurgés en JSON lisible, empreinte SHA-256, validations requises, motif
+    facultatif (500 caractères), approuver/refuser, historique récent lisible ; la décision appelle
+    `AgentService.decide` (4 yeux, hash, expiration, idempotence) puis redirige vers la trace avec
+    un message ; un rejeu ne réexécute rien ;
+  - trace `/ui/trace/{run_id}` (demandeur, superviseur ou admin) : statut, agent, catégorie,
+    priorité, durée totale, jetons, mode LLM, demande et réponse expurgées, bloc validation
+    humaine, chronologie des événements d'audit avec libellé métier, acteur résolu en nom
+    d'employé, durée (`duration_ms`/`latency_ms`), jetons et détails expurgés repliables ;
+  - document `/ui/documents/{document_id}` : document actif résolu sous le répertoire du corpus,
+    HTML échappé, titres `##`/`###` ancrés avec la même normalisation que les liens de citation.
+- **Mode démo** : bannière « Mode démo » explicite sur toutes les pages quand aucun `LLM_API_KEY`
+  n'est configuré ; l'interface reste identique en mode live.
+- **Accessibilité et mobile** : structure sémantique, lien d'évitement, libellés associés, focus
+  visibles, `aria-live` pour le chat, champs de contexte et boutons de 44 px minimum, tableaux
+  récents et historique transformés en cartes empilées sous 640 px, absence de débordement
+  horizontal vérifiée à 390 px. Un bug de débordement a été trouvé par Playwright : le
+  `.sr-only` absolu dans la cellule du tableau échappait au conteneur scrollable et élargissait
+  `documentElement.scrollWidth` ; corrigé par `left: 0` et vérifié.
+- **Base** : migration `0004_console_indexes` (`CREATE INDEX CONCURRENTLY` dans un bloc
+  `autocommit_block`) : `agent_runs(created_at)`, `agent_runs(employee_id, created_at)`,
+  `approval_requests(status, created_at)` ; downgrade propre ; `tests/test_migrations_schema.py`
+  vérifie ces index et la révision `0004_console_indexes`. Appliquée sur la base de dev.
+- **Tests** :
+  - `tests/test_web_ui.py` (5 tests) : Markdown échappé/ancres, redirection anonyme, CSRF/CSRF
+    invalide, cookie `HttpOnly`, audit des échecs, bannière, chat avec sources/badge/trace,
+    document cliquable, tableau de bord, approbations réservées au superviseur, approbation avec
+    motif, rejeu `already` sans seconde exécution, `console_enabled=false` ;
+  - `tests/e2e/test_ui_playwright.py` : parcours navigateur réel sur base de test dédiée et Redis
+    isolé — connexion clavier (focus du lien d'évitement), question FAQ avec badge « Agent
+    information » et sources cliquables, ouverture du document cité, refus hors sujet, proposition
+    de remboursement 50 €, tableau de bord, file superviseur, approbation, trace avec étapes,
+    contrôle d'absence de débordement horizontal à 390 px ; génère les captures.
+  - Captures 1440 et 390 dans `docs/captures/` : `login`, `dashboard`, `chat`, `approvals`,
+    `trace` (10 PNG, dimensions vérifiées : 1440 px et 390 px de large).
+- **Documentation** : `README.md` (état, console, endpoints `/ui`, architecture, tests, limites),
+  `docs/DECISIONS.md` ADR-023 (console Jinja2/JS, cookie + CSRF, définitions du tableau de bord,
+  index, alternatives, limites), `Makefile` cible `e2e`, `pyproject.toml` (Jinja2, Playwright en
+  dev, marker `e2e`, `package-data`).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests` → `Success: no issues found in 82 source files`
+- `timeout 480 .venv/bin/pytest -q` → **87 passed, 1 skipped** (le test E2E est ignoré sans
+  `RUN_E2E=1`) ; réseau externe bloqué, aucun appel LLM réel.
+- `timeout 300 env RUN_E2E=1 .venv/bin/pytest tests/e2e -m e2e -x -q` → **1 passed** (Playwright,
+  navigateur fermé en fin de test, serveur uvicorn de test arrêté, fichier de log supprimé).
+- `alembic upgrade head` sur la base de développement → `0004_console_indexes (head)` ; migration
+  upgrade → downgrade → upgrade testée par `tests/test_migrations_schema.py`.
+- `.env.dev` n'a pas été affiché, modifié ni commité ; aucun secret dans le code, les tests, les
+  journaux ou les fichiers ajoutés.
+
+### Limites, raccourcis et points à connaître
+
+- **Session web sans rafraîchissement** : le cookie contient le JWT d'accès (15 min par défaut) ;
+  à expiration l'utilisateur est redirigé vers la connexion. Le jeton de rafraîchissement opaque de
+  l'ADR-001 reste à livrer.
+- **CSRF double-submit** : le cookie `guichet_csrf` est lisible par le JS de la même origine (il ne
+  contient pas de secret de session) ; les formulaires portent le jeton en champ caché et le chat
+  en en-tête `X-CSRF-Token`. En production TLS, activer `AUTH_COOKIE_SECURE=true`. Aucun en-tête
+  CSP/HSTS applicatif n'est encore posé (à faire avec l'Ingress).
+- **Tableau de bord à grande échelle** : agrégats à la demande ; la requête « refus des
+  garde-fous » sur `audit_events` s'appuie sur l'index BRIN de `created_at` et filtrera mieux à très
+  grande échelle avec un index par partition ou une vue matérialisée alimentée par le worker. Les
+  index `0004` couvrent les tris et la file d'approbations. Définition retenue pour « part traitée
+  sans humain » : statuts `completed`, `clarification` ou `refused` sans `approval_requests`
+  associée, divisés par le total des demandes de la période.
+- **Chromium pour Playwright** : la version attendue par Playwright n'était pas installée ; le test
+  utilise le Chromium présent dans le cache `~/.cache/ms-playwright` (sélection du binaire
+  disponible ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Sur une machine vierge : `.venv/bin/playwright install chromium`. Le test E2E reste hors `make test` et hors CI tant que le jalon CI/CD n'est
+  pas livré.
+- **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour les
+  jalons suivants et ne peuvent pas être exécutés ici.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

@@ -1,0 +1,328 @@
+(() => {
+  "use strict";
+
+  const AGENT_LABELS = {
+    agent_faq: "Agent information",
+    agent_reclamations: "Agent réclamations",
+    agent_paiements: "Agent paiements et gains",
+    agent_compte: "Agent comptes et identité",
+    agent_jeu_responsable: "Agent jeu responsable",
+  };
+  const CATEGORY_LABELS = {
+    information: "Information documentaire",
+    reclamation: "Réclamation",
+    paiement_gains: "Paiements et gains",
+    compte_identite: "Compte et identité",
+    jeu_responsable: "Jeu responsable",
+    hors_sujet: "Hors sujet",
+  };
+  const STATUS_LABELS = {
+    completed: "Terminée",
+    waiting_approval: "En attente de validation",
+    clarification: "Clarification demandée",
+    refused: "Refusée",
+    rejected: "Refusée par le superviseur",
+    escalated: "Escaladée",
+  };
+  const STATUS_TONES = {
+    completed: "success",
+    waiting_approval: "warning",
+    clarification: "info",
+    refused: "danger",
+    rejected: "danger",
+    escalated: "danger",
+  };
+  const TOOL_LABELS = {
+    search_client: "Recherche client",
+    get_ticket: "Lecture du ticket",
+    get_payment_status: "Statut des paiements",
+    update_ticket: "Mise à jour du ticket",
+    propose_refund: "Proposition de remboursement",
+    propose_goodwill_credit: "Proposition de geste commercial",
+    propose_account_unblock: "Proposition de déblocage de compte",
+    activate_auto_exclusion: "Activation de l'auto-exclusion",
+  };
+  const ACTION_STATUS_LABELS = {
+    ok: "exécutée",
+    pending_approval: "en attente de validation",
+    denied: "refusée",
+    error: "erreur",
+  };
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function slugify(value) {
+    return String(value)
+      .replace(/[*_`]/g, "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "section";
+  }
+
+  function sourceHref(source) {
+    return `/ui/documents/${encodeURIComponent(source.document_id)}#${slugify(source.section)}`;
+  }
+
+  function appendAnswerWithCitations(container, answer, sources) {
+    const byCitation = new Map();
+    for (const source of sources || []) {
+      byCitation.set(source.citation, source);
+    }
+    const pattern = /\[([^\[\]§]+?)\s+§\s+([^\[\]]+?)\]/g;
+    let cursor = 0;
+    let match;
+    while ((match = pattern.exec(answer)) !== null) {
+      if (match.index > cursor) {
+        container.appendChild(document.createTextNode(answer.slice(cursor, match.index)));
+      }
+      const source = byCitation.get(match[0]);
+      if (source) {
+        const link = el("a", "citation-link", match[0]);
+        link.href = sourceHref(source);
+        container.appendChild(link);
+      } else {
+        container.appendChild(document.createTextNode(match[0]));
+      }
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < answer.length) {
+      container.appendChild(document.createTextNode(answer.slice(cursor)));
+    }
+  }
+
+  function buildAssistantMessage(data) {
+    const card = el("article", "message message-assistant card");
+    card.tabIndex = -1;
+
+    const header = el("div", "message-head");
+    const badges = el("div", "badge-row");
+    if (data.agent) {
+      const agentBadge = el("span", "agent-badge", AGENT_LABELS[data.agent] || data.agent);
+      agentBadge.dataset.agent = data.agent;
+      badges.appendChild(agentBadge);
+    }
+    const tone = STATUS_TONES[data.status] || "neutral";
+    badges.appendChild(el("span", `badge badge-${tone}`, STATUS_LABELS[data.status] || data.status));
+    if (data.category) {
+      badges.appendChild(el("span", "badge badge-neutral", CATEGORY_LABELS[data.category] || data.category));
+    }
+    if (data.priority === "P1") {
+      badges.appendChild(el("span", "badge badge-danger", "Priorité P1"));
+    }
+    header.appendChild(badges);
+
+    const traceLink = el("a", "trace-link", "Voir la trace");
+    traceLink.href = `/ui/trace/${encodeURIComponent(data.run_id)}`;
+    header.appendChild(traceLink);
+    card.appendChild(header);
+
+    const answer = el("p", "message-text");
+    appendAnswerWithCitations(answer, data.answer || "", data.sources || []);
+    card.appendChild(answer);
+
+    const metaParts = [];
+    if (typeof data.confidence === "number") {
+      metaParts.push(`Confiance du routage : ${Math.round(data.confidence * 100)} %`);
+    }
+    if (data.citations && data.citations.length) {
+      metaParts.push(`${data.citations.length} citation${data.citations.length > 1 ? "s" : ""} vérifiée${data.citations.length > 1 ? "s" : ""}`);
+    }
+    if (metaParts.length) {
+      card.appendChild(el("p", "meta-line", metaParts.join(" · ")));
+    }
+
+    if (data.sources && data.sources.length) {
+      const sourcesSection = el("section", "sources-section");
+      sourcesSection.appendChild(el("h3", "sources-title", "Sources citées (cliquables)"));
+      const list = el("ol", "source-list");
+      for (const source of data.sources) {
+        const item = el("li", "source-item");
+        const link = el("a", "source-link");
+        link.href = sourceHref(source);
+        link.appendChild(el("strong", "source-doc", source.document_title));
+        link.appendChild(el("span", "source-section", source.section));
+        link.appendChild(el("span", "source-citation", source.citation));
+        item.appendChild(link);
+        item.appendChild(el("p", "source-excerpt", source.excerpt));
+        list.appendChild(item);
+      }
+      sourcesSection.appendChild(list);
+      card.appendChild(sourcesSection);
+    }
+
+    if (data.actions && data.actions.length) {
+      const actionsSection = el("section", "actions-section");
+      actionsSection.appendChild(el("h3", "sources-title", "Outils mobilisés"));
+      const list = el("ul", "tool-list");
+      for (const action of data.actions) {
+        const label = TOOL_LABELS[action.tool] || action.tool;
+        const status = ACTION_STATUS_LABELS[action.status] || action.status;
+        list.appendChild(el("li", "", `${label} — ${status}`));
+      }
+      actionsSection.appendChild(list);
+      card.appendChild(actionsSection);
+    }
+
+    if (data.status === "waiting_approval" || data.approval) {
+      const callout = el("div", "callout callout-warning");
+      callout.appendChild(el("strong", "", "Validation humaine requise"));
+      callout.appendChild(document.createTextNode(
+        " La proposition d'action sensible est en attente de validation par un superviseur. Aucune action n'est exécutée avant sa décision."
+      ));
+      const canSupervise = document.body.dataset.canSupervise === "true";
+      if (canSupervise) {
+        callout.appendChild(document.createTextNode(" "));
+        const approvalsLink = el("a", "", "Ouvrir la file des approbations");
+        approvalsLink.href = "/ui/approvals";
+        callout.appendChild(approvalsLink);
+      }
+      card.appendChild(callout);
+    }
+
+    return card;
+  }
+
+  function initChat() {
+    const form = document.getElementById("chat-form");
+    if (!form) return;
+    const messageInput = document.getElementById("message");
+    const ticketInput = document.getElementById("ticket_id");
+    const clientInput = document.getElementById("client_id");
+    const submitButton = document.getElementById("chat-submit");
+    const newButton = document.getElementById("new-conversation-btn");
+    const thread = document.getElementById("conversation");
+    const empty = document.getElementById("chat-empty");
+    const statusEl = document.getElementById("chat-status");
+    const errorEl = document.getElementById("chat-error");
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    const csrfToken = csrfMeta ? csrfMeta.content : "";
+    let conversationId = null;
+
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+
+    function clearError() {
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+    }
+
+    function hideEmpty() {
+      if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
+    }
+
+    for (const button of document.querySelectorAll(".example-question")) {
+      button.addEventListener("click", () => {
+        messageInput.value = button.dataset.example || "";
+        if (ticketInput) ticketInput.value = button.dataset.ticket || "";
+        if (clientInput) clientInput.value = "";
+        messageInput.focus();
+      });
+    }
+
+    if (newButton) {
+      newButton.addEventListener("click", () => {
+        conversationId = null;
+        clearError();
+        thread.replaceChildren();
+        thread.appendChild(empty);
+        newButton.hidden = true;
+        messageInput.value = "";
+        if (ticketInput) ticketInput.value = "";
+        if (clientInput) clientInput.value = "";
+        statusEl.textContent = "Nouvelle conversation.";
+        messageInput.focus();
+      });
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearError();
+      const message = messageInput.value.trim();
+      if (!message) {
+        showError("Saisissez un message avant d'envoyer la demande.");
+        messageInput.focus();
+        return;
+      }
+      const ticketId = ticketInput ? ticketInput.value.trim() : "";
+      const clientId = clientInput ? clientInput.value.trim() : "";
+
+      hideEmpty();
+      const userBubble = el("article", "message message-user");
+      userBubble.appendChild(el("div", "message-role", "Vous"));
+      userBubble.appendChild(el("p", "message-text", message));
+      thread.appendChild(userBubble);
+
+      const pending = el("article", "message message-assistant message-pending");
+      pending.appendChild(el("p", "message-text", "Traitement de la demande en cours…"));
+      thread.appendChild(pending);
+      pending.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      submitButton.disabled = true;
+      submitButton.textContent = "Envoi…";
+      statusEl.textContent = "Traitement de la demande en cours.";
+      if (newButton) newButton.hidden = true;
+
+      try {
+        const response = await fetch("/ui/chat", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-CSRF-Token": csrfToken,
+          },
+          body: JSON.stringify({
+            message: message,
+            conversation_id: conversationId,
+            ticket_id: ticketId || null,
+            client_id: clientId || null,
+          }),
+        });
+        if (response.status === 401) {
+          window.location.href = `/ui/login?next=${encodeURIComponent("/ui/chat")}`;
+          return;
+        }
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch (_jsonError) {
+          payload = null;
+        }
+        if (!response.ok) {
+          const detail = payload && typeof payload.detail === "string"
+            ? payload.detail
+            : `La demande a échoué (code ${response.status}).`;
+          throw new Error(detail);
+        }
+        pending.remove();
+        conversationId = payload.conversation_id;
+        const answerCard = buildAssistantMessage(payload);
+        thread.appendChild(answerCard);
+        if (newButton) newButton.hidden = false;
+        messageInput.value = "";
+        if (ticketInput) ticketInput.value = "";
+        if (clientInput) clientInput.value = "";
+        statusEl.textContent = "Réponse reçue.";
+        answerCard.focus();
+      } catch (error) {
+        pending.remove();
+        showError(error instanceof Error ? error.message : "Erreur inconnue.");
+        statusEl.textContent = "La demande n'a pas abouti.";
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "Envoyer la demande";
+      }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", initChat);
+})();

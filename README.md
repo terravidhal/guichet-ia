@@ -13,10 +13,10 @@ Ce dépôt est un projet vitrine destiné à une candidature **Développeur IA**
 jalons ; l'état exact de chaque jalon est tenu dans [`SUIVI.md`](SUIVI.md) et les choix techniques
 sont expliqués dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-## État actuel — jalons « socle », « RAG », « agents » et « garde-fous » livrés
+## État actuel — jalons « socle », « RAG », « agents », « garde-fous » et « console web » livrés
 
-Le socle applicatif, le RAG, le graphe multi-agents, les garde-fous et la traçabilité sont
-**réels, exécutés et testés** dans cet environnement :
+Le socle applicatif, le RAG, le graphe multi-agents, les garde-fous, la traçabilité et la
+console web interne sont **réels, exécutés et testés** dans cet environnement :
 
 - **API FastAPI sans état** (`app/api/`) avec Pydantic v2, config 12-factor (`app/core/config.py`)
   et arrêt propre.
@@ -109,27 +109,38 @@ Le socle applicatif, le RAG, le graphe multi-agents, les garde-fous et la traça
 - **Endpoint `GET /audit`** (scopes `superviseur` ou `admin` uniquement, `401`/`403` sinon) :
   lecture paginée et bornée du journal d'audit expurgé, filtres `trace_id`, `actor`, `action`,
   `subject_type`, `subject_id`, `since`, `until`, `limit`, `offset`.
+- **Console web interne** (`app/web/`, servie par FastAPI, Jinja2 + JS natif sans build) :
+  connexion par cookie de session JWT `HttpOnly` + protection CSRF double-submit, bannière
+  « Mode démo » quand aucun LLM n'est configuré, **guichet de demandes** (badge de l'agent ayant
+  répondu, citations cliquables vers le document du corpus à la bonne section, sources, outils
+  mobilisés, appel en attente de validation), **file des approbations** réservée aux superviseurs
+  (approuver/refuser avec motif, rejeu idempotent), **page de trace** d'une demande (chaque étape
+  d'audit avec sa durée, ses jetons et ses détails expurgés), **documents du corpus** rendus en
+  HTML sûr avec ancres de sections, et **tableau de bord** (demandes par catégorie, part traitée
+  sans humain, approbations en attente, refus des garde-fous, temps moyen, demandes récentes).
+  Interface responsive, navigable au clavier (lien d'évitement, focus visibles, libellés
+  explicites) ; `CONSOLE_ENABLED=false` la désactive. Captures 1440 px et 390 px dans
+  [`docs/captures/`](docs/captures/).
 - **Seed idempotent** (`app/db/seed.py`) : 8 agences, 3 comptes de démo, 10 clients, 10 tickets,
   19 paiements.
 - **Évaluation RAG hors ligne** (`make eval`, `seed/eval_questions.json`) : 50 questions fictives
   (42 dans le corpus + 8 refus hors corpus), sans appel LLM : **Hit@3 = 1,00**, **MRR = 0,86**,
   **taux de refus correct hors corpus = 1,00**.
-- **Qualité** : `pytest` (**82 tests verts**, réseau externe bloqué), `ruff`, `mypy --strict`,
-  `Makefile`.
+- **Qualité** : `pytest` (**87 tests verts**, réseau externe bloqué), test E2E **Playwright**
+  (connexion, question sourcée, approbation, captures 1440/390), `ruff`, `mypy --strict`, `Makefile`.
 
-> Les jalons restants — console interne, résilience LLM complète (disjoncteur partagé Redis,
-> fournisseur de secours, quotas journaliers), Docker/compose, GitHub Actions et Kubernetes — ne
-> sont pas encore livrés et ne sont pas annoncés comme tels. Voir « Limites connues » ci-dessous.
+> Les jalons restants — résilience LLM complète (disjoncteur partagé Redis, fournisseur de
+> secours, quotas journaliers), Docker/compose, GitHub Actions et Kubernetes — ne sont pas encore
+> livrés et ne sont pas annoncés comme tels. Voir « Limites connues » ci-dessous.
 
 ## Pile technique
 
 Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 async + asyncpg · PostgreSQL 16+ / pgvector ·
 Alembic · Redis · PyJWT · Argon2id · **fastembed** · **LangGraph / LangChain /
 langchain-openai** · **langgraph-checkpoint-postgres** · **arq** · Prometheus Client ·
-OpenTelemetry · pytest · ruff · mypy.
-Les jalons suivants ajoutent la console interne, la résilience LLM complète, Docker, Kubernetes
-et GitHub Actions (déjà décrits dans [`PLAN.md`](PLAN.md) et
-[`docs/DECISIONS.md`](docs/DECISIONS.md)).
+OpenTelemetry · **Jinja2** · pytest · **Playwright** · ruff · mypy.
+Les jalons suivants ajoutent la résilience LLM complète, Docker, Kubernetes et GitHub Actions
+(déjà décrits dans [`PLAN.md`](PLAN.md) et [`docs/DECISIONS.md`](docs/DECISIONS.md)).
 
 ## Démarrage local
 
@@ -148,6 +159,8 @@ make ingest       # 17 documents -> 169 chunks + embeddings locaux dans pgvector
 make reindex      # ré-embedding forcé (changement de modèle / de découpage)
 make eval         # évaluation RAG hors ligne (50 questions, aucun appel LLM)
 make dev          # uvicorn app.api.main:app --reload (port 8000)
+# Console web interne : http://localhost:8000/ui/ (comptes de démo ci-dessous)
+make e2e          # parcours Playwright + captures 1440/390 (Chromium local requis)
 ```
 
 `make install` enchaîne la création du venv et l'installation. Le modèle `fastembed` est téléchargé
@@ -221,6 +234,12 @@ approuvé, refus IBAN tiers/injection, audit) est décrit dans `PLAN.md` § 7 ; 
 | `POST` | `/approvals/{approval_id}/decision` | `approved` / `rejected` + motif ; reprend le graphe et retourne le résultat ; scope `superviseur`, approbateur ≠ demandeur |
 | `GET` | `/audit` | Journal d'audit expurgé, paginé et filtrable (`trace_id`, `actor`, `action`, `subject_type`, `subject_id`, `since`, `until`) — scopes `superviseur` ou `admin` |
 | `GET` | `/docs`, `/openapi.json` | Swagger / contrat OpenAPI |
+| `GET` | `/ui/login`, `POST /ui/login`, `POST /ui/logout` | Connexion/déconnexion de la console (cookie JWT `HttpOnly` + CSRF double-submit) |
+| `GET` | `/ui/` | Tableau de bord (période `days`, défaut 30) — authentifié |
+| `GET` | `/ui/chat`, `POST /ui/chat` | Guichet de demandes ; le POST JSON exige l'en-tête `X-CSRF-Token` et applique le limiteur Redis — authentifié |
+| `GET` | `/ui/approvals`, `POST /ui/approvals/{id}/decision` | File des approbations et décision (approuver/refuser + motif) — scope `superviseur` |
+| `GET` | `/ui/trace/{run_id}` | Trace d'une demande et de ses étapes auditées — demandeur, superviseur ou admin |
+| `GET` | `/ui/documents/{document_id}` | Document actif du corpus avec ancres de sections (citations cliquables) — authentifié |
 
 `/ask` accepte `{"question": "..."}` (3 à 1 000 caractères), exige un jeton employé et renvoie
 `answer`, `citations`, `sources` (document, titre, section, extrait, scores vecteur/lexical/RRF),
@@ -249,6 +268,9 @@ app/
   eval.py       évaluation RAG hors ligne
   agents/       state.py, heuristics.py, llm.py, tools.py, approvals.py, checkpoint.py,
                 graph.py, service.py, schemas.py (graphe LangGraph, outils Pydantic, HITL)
+  web/          routes.py (console Jinja2/JS), deps.py (cookie session, CSRF), dashboard.py
+                (agrégats), trace.py (étapes/durées), documents.py (Markdown sûr + ancres),
+                labels.py, templates/ et static/ (CSS/JS sans build)
   tools/        (espace réservé ; les outils métier vivent dans app/agents/tools.py)
 corpus/         17 documents Markdown fictifs (règlements, procédures, FAQ…)
 seed/           agences, employés, clients, tickets, paiements, eval_questions.json (50 questions)
@@ -285,8 +307,11 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
   `0002_agents` ajoute `agent_runs`, `tool_calls`, les colonnes HITL de `approval_requests`
   (`run_id`, hash d'idempotence, double validation, premier approbateur) et les tables du
   checkpointer LangGraph ; `0003_guardrails_trace` ajoute `input_tokens`/`output_tokens` à
-  `agent_runs` (colonnes avec valeur par défaut, ajout sans réécriture de table) ; les migrations
-  sont testées en upgrade → downgrade → upgrade.
+  `agent_runs` (colonnes avec valeur par défaut, ajout sans réécriture de table) ; la migration
+  `0004_console_indexes` crée en `CONCURRENTLY` les index du tableau de bord et de la file
+  d'approbations (`agent_runs(created_at)`, `agent_runs(employee_id, created_at)`,
+  `approval_requests(status, created_at)`) ; les migrations sont testées en
+  upgrade → downgrade → upgrade.
 - **Agents et HITL** : le graphe ne détient aucune connexion SQL pendant un appel LLM ; chaque
   nœud ouvre une transaction courte. Les actions sensibles sont proposées, jamais exécutées avant
   validation ; la décision est liée au hash des arguments, expire après 24 h et la reprise du
@@ -295,10 +320,15 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
 ## Tests et qualité
 
 ```bash
-make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 82 tests
+make test        # pytest : crée une base dédiée guichet_ia_test, migre, seed, puis 87 tests
+make e2e         # Playwright (RUN_E2E=1) : connexion, question sourcée, approbation, captures
 make lint        # ruff check app tests && mypy app tests (strict)
 make eval        # 50 questions RAG : Hit@3 1.00, MRR 0.86, refus hors corpus 1.00
 ```
+
+Le test E2E démarre l'API sur une base PostgreSQL de test dédiée et le Redis isolé, puis pilote
+Chromium en mode headless avec Playwright. Sur une machine vierge : `.venv/bin/playwright install chromium` (ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/chemin/vers/chrome`). Il écrit les captures dans
+`docs/captures/` (1440 px et 390 px) et n'est pas exécuté par `make test` sans `RUN_E2E=1`.
 
 Les tests :
 
@@ -328,7 +358,13 @@ Les tests :
   événements `guardrail.input`, `agent.routed`, `retrieval.search`, `tool.*`, `approval.requested`,
   `guardrail.output` (dont phase `pre_approval`), `agent.response` avec durées/jetons, et
   contrôle d'accès `401`/`403`/`200` de `GET /audit` (agent refusé, superviseur et admin
-  autorisés, filtres et pagination bornée).
+  autorisés, filtres et pagination bornée) ;
+- couvrent la console web (`tests/test_web_ui.py`) : rendu Markdown échappé et ancres, redirection
+  anonyme, connexion/déconnexion par cookie `HttpOnly`, audit des échecs, CSRF refusé puis accepté,
+  bannière « Mode démo », chat avec sources et badge d'agent, page de trace avec durées, document
+  cliquable, tableau de bord, file d'approbations réservée au superviseur, approbation puis rejeu
+  idempotent sans seconde exécution, `console_enabled=false` ; le parcours navigateur complet et
+  les captures sont couverts par `tests/e2e/test_ui_playwright.py`.
 
 ## Limites connues de ce jalon
 
@@ -356,7 +392,19 @@ Les tests :
   vierge doit le mettre en cache ou le télécharger avant `pytest` (les tests forcent
   `EMBEDDING_LOCAL_FILES_ONLY=true` et bloquent toute socket sortante).
 - **Jeton de rafraîchissement** : le socle délivre uniquement le JWT d'accès OAuth2 ; le jeton
-  opaque de rafraîchissement prévu par l'ADR-001 reste à livrer avec la session complète.
+  opaque de rafraîchissement prévu par l'ADR-001 reste à livrer avec la session complète. La
+  console web stocke ce JWT d'accès dans un cookie `HttpOnly` `SameSite=Lax` de même durée (15 min
+  par défaut) : au-delà, l'utilisateur est redirigé vers la connexion ; aucune session serveur
+  n'est créée.
+- **Tableau de bord** : les agrégats sont calculés à la demande sur PostgreSQL (fenêtre choisie) ;
+  les index de la migration `0004_console_indexes` couvrent les tris et la file d'approbations.
+  À très grande échelle, la requête « refus des garde-fous » sur `audit_events` gagnerait un index
+  dédié par partition ou une vue matérialisée alimentée par le worker ; ce point n'est pas
+  nécessaire au volume de démonstration.
+- **Sécurité de la console** : la session repose sur un cookie `HttpOnly` et la protection CSRF
+  sur un double-submit (`guichet_csrf` lisible par le JS de la même origine + en-tête
+  `X-CSRF-Token` ou champ caché). Un déploiement TLS doit positionner `AUTH_COOKIE_SECURE=true`.
+  Il n'y a pas encore d'en-têtes CSP/HSTS ajoutés par l'application (à faire au jalon ingress).
 - **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour les
   jalons suivants ; ils ne peuvent pas être exécutés ici.
 - **Garde-fous fondés sur des règles déterministes** : la détection d'injection et de jeu

@@ -9,6 +9,7 @@ from pathlib import Path
 from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
 from app.agents.approvals import ApprovalService
@@ -28,6 +29,8 @@ from app.db.session import create_db_engine, create_session_factory
 from app.rag.cache import RagAnswerCache
 from app.rag.embeddings import LocalEmbedder
 from app.rag.service import RagService
+from app.web.routes import STATIC_DIR, root_router
+from app.web.routes import router as web_router
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -114,6 +117,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(approvals.router)
     app.include_router(audit.router)
+    if app_settings.console_enabled:
+        app.include_router(root_router)
+        app.include_router(web_router)
+        app.mount(
+            "/ui/static",
+            StaticFiles(directory=str(STATIC_DIR)),
+            name="web_static",
+        )
     app.add_api_route(
         app_settings.metrics_path,
         health.metrics_endpoint,

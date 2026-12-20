@@ -729,3 +729,167 @@ contre un fournisseur faute de clé.
 **Vérification.** `tests/test_guardrails.py` et `tests/test_traceability.py` ; suite complète
 **82 tests** en mode demo avec sockets sortantes bloquées ; `ruff` et `mypy --strict` verts ;
 migration `0003_guardrails_trace` testée en upgrade/downgrade et appliquée en développement.
+
+## ADR-023 — Console web interne : Jinja2, cookie de session + CSRF et pages de preuve
+
+**Contexte.** Le recruteur technique doit voir en quelques minutes le guichet, les sources, le badge
+de l'agent, la file d'approbations, la trace par étape et les indicateurs d'exploitation, sans
+installer de chaîne Node. L'API est déjà sans état, authentifiée par JWT OAuth2 et protégée par un
+limiteur Redis. La console doit rester un client interne de la même vérité serveur, sans privilège
+propre et sans état de session en mémoire d'instance.
+
+**Décision.**
+- **Jinja2 côté serveur + CSS/JS natif sans build** (`app/web/`) : un seul artefact FastAPI sert
+  l'API, OpenAPI et la console. Le JavaScript se limite au guichet (`fetch` vers `POST /ui/chat`,
+  rendu DOM par `textContent`, liens de citation), sans dépendance npm ni framework lourd. Les
+  modèles et fichiers statiques sont déclarés dans les `package-data` Python.
+- **Session par cookie et CSRF double-submit** : `POST /ui/login` vérifie Argon2id, audite les
+  échecs/succès comme `/auth/token`, délivre le même JWT d'accès court et le place dans un cookie
+  `HttpOnly` `SameSite=Lax` (`Secure` piloté par `AUTH_COOKIE_SECURE`). Les scopes sont recalculés
+  à chaque requête depuis le rôle en base. Chaque formulaire et `POST /ui/chat` porte un jeton
+  CSRF comparé en temps constant au cookie `guichet_csrf` (rotation à la connexion) ; les
+  redirections `next` sont limitées aux chemins `/ui/`. Aucune session serveur n'est créée : le
+  cookie contient le JWT signé, donc plusieurs instances derrière un répartiteur fonctionnent sans
+  affinité.
+- **Pages et contrats** : `/ui/login` ; `/ui/` tableau de bord ; `/ui/chat` (+ `POST /ui/chat` JSON
+  avec limiteur Redis et `X-CSRF-Token`) ; `/ui/approvals` et décision réservée au scope
+  `superviseur` (mêmes contrôles 4 yeux, hash d'arguments, expiration et idempotence que l'API) ;
+  `/ui/trace/{run_id}` limité au demandeur, aux superviseurs et aux admins ; `/ui/documents/{id}`
+  pour les citations cliquables. `CONSOLE_ENABLED=false` ne monte ni les routes ni les fichiers
+  statiques.
+- **Guichet et citations** : le chat montre le badge de l'agent, le statut, la confiance, les
+  outils mobilisés, un encart « Validation humaine requise » et des sources cartes cliquables. Les
+  marqueurs `[document § section]` de la réponse sont transformés en liens vers la page du document
+  à l'ancre de section ; le rendu Markdown du corpus échappe tout HTML et génère des ancres
+  déterministes (`slugify`) partagées entre le lien et le titre. Les valeurs JSON des arguments et
+  des événements sont affichées en JSON indenté non ASCII échappé uniquement après `html.escape`.
+- **Tableau de bord** : agrégats calculés à la demande sur une fenêtre `days` (7/30/90/365) :
+  demandes par catégorie, **part traitée sans humain** = demandes au statut `completed`,
+  `clarification` ou `refused` sans aucune `approval_requests` associée, rapportées au total ;
+  approbations `pending` (et âge de la plus ancienne) ; **refus des garde-fous** = nombre de
+  `trace_id` distincts avec `guardrail.off_topic` ou `guardrail.output` bloqué ; temps moyen =
+  moyenne de `agent_runs.latency_ms`. Les définitions sont aussi affichées dans l'interface.
+  La migration `0004_console_indexes` ajoute en `CREATE INDEX CONCURRENTLY` (bloc
+  `autocommit_block`) `agent_runs(created_at)`, `agent_runs(employee_id, created_at)` et
+  `approval_requests(status, created_at)`.
+- **Trace** : les événements `audit_events` du `trace_id` sont lus par ordre chronologique, avec
+  durée (`duration_ms` ou `latency_ms`), jetons, acteur lisible (employé, demandeur, système),
+  résumé métier et détails expurgés repliables. Aucune donnée brute n'est reconstruite.
+- **Bannière « Mode démo »** : affichée sur toutes les pages dès que `llm_mode == "demo"`, avec
+  l'explication qu'aucun LLM n'est configuré et qu'aucun appel réseau LLM n'est fait.
+- **Accessibilité et mobile** : lien d'évitement, titres sémantiques, `label` associés, `focus`
+  visible, cibles tactiles ≥ 44 px, contrastes, `aria-live` pour le chat, tableaux empilés en
+  cartes sous 640 px, absence de débordement horizontal vérifiée par Playwright aux largeurs
+  1440 px et 390 px.
+
+**Alternatives écartées.** Appeler l'API avec le JWT dans `localStorage` (exposition XSS et
+complexité CSRF inutile) ; session serveur en mémoire ou Redis (état supplémentaire, non
+nécessaire) ; application React séparée (build Node pour un besoin interne) ; HTMX (possible mais
+une poignée de `fetch`/DOM suffit et garde le rendu des citations explicite et testable) ; rendre
+le Markdown du corpus sans échappement (XSS) ; ne montrer que le JSON brut d'audit (peu lisible
+pour la démo) ; faire confiance au client pour les rôles d'approbation (la console rappelle les
+mêmes vérifications serveur que l'API).
+
+**Conséquences.** La console n'a aucun privilège propre et reste désactivable. Le JWT en cookie
+expire avec la même durée que l'API (15 min par défaut) faute de jeton de rafraîchissement encore
+livré ; l'utilisateur se reconnecte alors. Le cookie CSRF est volontairement lisible par la même
+origine (double-submit) ; un déploiement TLS doit activer `AUTH_COOKIE_SECURE`. Les requêtes du
+tableau de bord sont indexées pour la démonstration ; à très grande échelle, les refus de
+garde-fous sur le journal partitionné gagneraient un index par partition ou une vue matérialisée
+alimentée par le worker. Aucun en-tête CSP/HSTS n'est encore ajouté par l'application (à prévoir
+avec l'Ingress). Le test E2E Playwright reste hors `make test` (garde `RUN_E2E=1`) et utilise un
+Chromium local ; il ne fait partie d'aucune CI tant que le jalon CI/CD n'est pas livré.
+
+**Vérification.** `tests/test_web_ui.py` (Markdown échappé, redirection anonyme, cookie
+`HttpOnly`, audit des échecs, CSRF, bannière, chat sourcé, trace et durées, document ancré,
+tableau de bord, file d'approbations superviseur, rejeu idempotent, console désactivée) ;
+`tests/e2e/test_ui_playwright.py` (connexion, question avec sources, refus garde-fou, proposition
+sensible, approbation superviseur, trace, captures 1440/390) ; suite complète **87 tests verts**
+(+ 1 E2E ignoré sans `RUN_E2E`), `ruff` et `mypy --strict` verts ; migration
+`0004_console_indexes` testée en upgrade/downgrade et appliquée en développement.
+
+## ADR-023 — Console web interne : Jinja2 + JS natif, session cookie et CSRF
+
+**Contexte.** Le recruteur technique doit pouvoir vérifier en quelques minutes, dans un navigateur,
+la connexion, une question sourcée, la file d'approbations d'un superviseur, la trace détaillée
+d'une demande et les indicateurs clés. L'ADR-014 imposait une console légère servie par FastAPI,
+sans chaîne Node ni privilège propre, cohérente avec une API sans état déployable derrière un
+répartiteur.
+
+**Décision.**
+- **Rendu serveur** (`app/web/routes.py`, `templates/`, `static/`) : FastAPI sert des gabarits
+  Jinja2 et deux fichiers statiques (CSS et un peu de JS natif), sans build ni dépendance npm.
+  `CONSOLE_ENABLED=false` retire les routes `/ui` et la redirection `/` (l'API et Swagger restent).
+- **Authentification de la console** : le formulaire `POST /ui/login` vérifie le mot de passe
+  Argon2id et émet le même JWT d'accès OAuth2 court que `/auth/token`, stocké dans un cookie
+  `HttpOnly`, `SameSite=Lax`, `Secure` si `AUTH_COOKIE_SECURE=true`. Aucune session serveur n'est
+  créée : chaque requête relit l'employé et recalcule ses scopes (mêmes règles que l'API). Une
+  connexion échouée est auditée (`auth.login_failed`, surface `web_console`).
+- **CSRF** : protection double-submit (`guichet_csrf` + champ caché ou en-tête `X-CSRF-Token`),
+  vérifiée en temps constant sur la connexion, la déconnexion, le chat et les décisions
+  d'approbation ; le jeton est rotationné à la connexion. Le POST de chat et la décision
+  d'approbation passent par le même limiteur Redis que l'API.
+- **Guichet** (`GET/POST /ui/chat`) : le JS envoie le message et le contexte optionnel
+  (`ticket_id`, `client_id`) à `/ui/chat`, qui appelle `AgentService.chat` (aucun privilège propre).
+  La réponse est rendue en DOM sûr (`textContent`) : badge de l'agent et de statut, citations
+  `[document § section]` transformées en liens, sources cliquables, outils mobilisés, appel
+  d'approbation en attente et lien vers la trace. Les erreurs et la fin de session sont explicites.
+- **Citations cliquables** (`app/web/documents.py`) : les liens ouvrent
+  `/ui/documents/{document_id}#{ancre}` ; le document actif est résolu depuis `documents.path`,
+  verrouillé sous le répertoire du corpus, et rendu par un convertisseur Markdown minimal qui
+  échappe tout HTML puis pose des ancres sur les titres `##`/`###` (même normalisation d'ancre côté
+  JS et Python).
+- **Approbations** (`GET /ui/approvals`, `POST /ui/approvals/{id}/decision`) : page réservée au
+  scope `superviseur` (`403` sinon), file des demandes en attente triée par ancienneté, arguments
+  proposés expurgés en JSON lisible, historique récent, formulaire approuver/refuser avec motif
+  borné à 500 caractères. La décision appelle `AgentService.decide` (mêmes contrôles 4 yeux, hash
+  d'arguments, expiration, idempotence) puis redirige vers la trace avec un message de résultat ;
+  un rejeu ne produit aucune seconde exécution.
+- **Trace** (`GET /ui/trace/{run_id}`) : le demandeur, un superviseur ou un admin voient le résumé
+  de l'exécution, la réponse, l'éventuelle approbation et les événements d'audit de la trace triés
+  chronologiquement. Chaque étape affiche son libellé métier, son acteur (résolu en nom d'employé
+  par jointure), sa **durée** (`duration_ms`/`latency_ms`), ses jetons et un bloc `<details>` de
+  payload expurgé. Les traces d'autres employés sont refusées (`403`).
+- **Tableau de bord** (`GET /ui/`) : agrégats calculés en SQL sur une fenêtre paramétrable
+  (`days`, défaut 30) — demandes par catégorie, part traitée sans humain (statuts `completed`,
+  `clarification`, `refused` sans aucune `approval_requests` associée, rapportés au total),
+  approbations en attente (et âge de la plus ancienne), refus des garde-fous (traces distinctes
+  avec `guardrail.off_topic` ou `guardrail.output` bloqué), temps moyen (`agent_runs.latency_ms`),
+  répartition par statut et 12 demandes récentes avec lien vers leur trace. Les définitions sont
+  affichées dans la page pour éviter toute ambiguïté.
+- **Index** : la migration `0004_console_indexes` ajoute en `CREATE INDEX CONCURRENTLY` les index
+  `agent_runs(created_at)`, `agent_runs(employee_id, created_at)` et
+  `approval_requests(status, created_at)`, sans bloquer les écritures de la table.
+- **Mode démo et accessibilité** : une bannière « Mode démo » est affichée sur toutes les pages
+  quand `LLM_API_KEY` est vide (`llm_mode=demo`). L'interface utilise des rôles sémantiques, des
+  libellés associés, un lien d'évitement, des focus visibles, des cibles de 44 px minimum et des
+  mises en page empilées à 390 px (les tableaux devenant des cartes avec `data-label`, sans
+  débordement horizontal).
+
+**Alternatives écartées.** Single Page Application React/Vite (build Node et image séparée pour un
+besoin de démonstration) ; HTMX ou dépendance CDN (le JS nécessaire tient en un fichier local
+servi par l'API) ; page statique avec le JWT dans `localStorage` (exposé à XSS, moins simple qu'un
+cookie `HttpOnly` + CSRF) ; session serveur en mémoire (incompatible avec plusieurs instances) ;
+laisser le navigateur appeler `/chat` directement avec le jeton (impossible sans exposer le jeton
+au JS) ; afficher les payloads bruts d'audit (risque de rendu non sûr — les payloads sont déjà
+expurgés et réaffichés échappés) ; calculer les statistiques depuis les métriques Prometheus
+(perdues au redémarrage, non requêtables par fenêtre et par trace).
+
+**Conséquences.** Un seul artefact sert l'API, Swagger, la console et les fichiers statiques ;
+plusieurs instances restent interchangeables puisque cookie, CSRF et JWT ne reposent sur aucun état
+local. Ajouter une page ou un indicateur se fait dans `app/web/` avec les mêmes services que l'API.
+Limites assumées : la session web expire avec le JWT d'accès (15 min par défaut, le jeton de
+rafraîchissement de l'ADR-001 reste à livrer) ; le cookie CSRF est lisible par le JS de même
+origine (il ne porte pas de secret de session) ; le tableau de bord calcule ses agrégats à la
+demande et la requête sur `audit_events` devra être optimisée par partition ou vue matérialisée à
+très grande échelle ; les en-têtes CSP/HSTS seront ajoutés au jalon ingress ; le test Playwright
+n'est pas encore exécuté en CI et utilise le Chromium local via `PLAYWRIGHT_CHROMIUM_EXECUTABLE`
+ou le cache `ms-playwright` (`.venv/bin/playwright install chromium` sur une machine vierge).
+
+**Vérification.** `tests/test_web_ui.py` (Markdown échappé/ancres, cookie `HttpOnly`, audit des
+échecs, CSRF, bannière démo, chat sourcé, trace avec durées, document, tableau de bord, file
+d'approbations réservée au superviseur, approbation + rejeu idempotent, console désactivée) ;
+`tests/e2e/test_ui_playwright.py` (connexion clavier, question avec sources cliquables, refus
+hors sujet, proposition sensible, approbation superviseur, trace, absence de débordement
+horizontal à 390 px, captures 1440/390 dans `docs/captures/`) ; suite complète **87 tests**,
+`ruff` et `mypy --strict` verts ; migration `0004_console_indexes` appliquée en développement.

@@ -73,6 +73,9 @@ async def test_expected_tables_and_indexes_exist(db_session: AsyncSession) -> No
         "ux_tool_calls_idempotency_key",
         "ux_approval_requests_idempotency_key",
         "ix_tool_calls_run_created",
+        "ix_agent_runs_created_at",
+        "ix_agent_runs_employee_created",
+        "ix_approval_requests_status_created",
     ):
         assert required in index_set
 
@@ -88,7 +91,7 @@ async def test_expected_tables_and_indexes_exist(db_session: AsyncSession) -> No
     assert relkind_value == "p"
 
     revision = await db_session.scalar(text("SELECT version_num FROM alembic_version"))
-    assert revision == "0003_guardrails_trace"
+    assert revision == "0004_console_indexes"
 
     raw_run_columns: list[object] = list(
         (
@@ -159,10 +162,10 @@ def test_migration_upgrade_downgrade_upgrade_roundtrip(
             finally:
                 await connection.close()
 
-        assert asyncio.run(_checks(after_downgrade=False)) == "0003_guardrails_trace"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0004_console_indexes"
         _run_alembic(test_url, "downgrade", "base")
         assert asyncio.run(_checks(after_downgrade=True)) is None
         _run_alembic(test_url, "upgrade", "head")
-        assert asyncio.run(_checks(after_downgrade=False)) == "0003_guardrails_trace"
+        assert asyncio.run(_checks(after_downgrade=False)) == "0004_console_indexes"
     finally:
         asyncio.run(_admin(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)'))
