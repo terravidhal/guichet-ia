@@ -1,0 +1,110 @@
+name: guichet-ia
+
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: runtime
+  image: guichet-ia:local
+  env_file:
+    - .env
+  environment: &app-environment
+    APP_ENV: ${APP_ENV:-development}
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-guichet}:${POSTGRES_PASSWORD:-guichet}@postgres:5432/${POSTGRES_DB:-guichet_ia}
+    REDIS_URL: redis://redis:6379/0
+    EMBEDDING_CACHE_DIR: /app/.cache/fastembed
+    EMBEDDING_LOCAL_FILES_ONLY: "true"
+  volumes:
+    - fastembed_cache:/app/.cache/fastembed
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  init: true
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-guichet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-guichet}
+      POSTGRES_DB: ${POSTGRES_DB:-guichet_ia}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    <<: *app-common
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        python -m app.db.seed
+        python -m app.rag.ingest
+    environment:
+      <<: *app-environment
+      EMBEDDING_LOCAL_FILES_ONLY: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    <<: *app-common
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  worker:
+    <<: *app-common
+    command: ["python", "-m", "arq", "app.worker.WorkerSettings"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  fastembed_cache:

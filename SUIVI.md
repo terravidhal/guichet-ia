@@ -626,8 +626,137 @@
   associée, divisés par le total des demandes de la période.
 - **Chromium pour Playwright** : la version attendue par Playwright n'était pas installée ; le test
   utilise le Chromium présent dans le cache `~/.cache/ms-playwright` (sélection du binaire
-  disponible ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Sur une machine vierge : `.venv/bin/playwright install chromium`. Le test E2E reste hors `make test` et hors CI tant que le jalon CI/CD n'est
-  pas livré.
+  disponible ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Sur une machine vierge : `.venv/bin/playwright install chromium`. Le test E2E reste hors `make test` et hors CI (la CI livrée à l'étape 7 couvre ruff, mypy, pytest, l'évaluation demo et le build d'image).
 - **Pas de Docker local** : Docker, `docker compose`, GitHub Actions et Kubernetes restent pour les
   jalons suivants et ne peuvent pas être exécutés ici.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape 7 : évaluations et DevOps
+
+### Fait
+
+- **Jeu d'évaluation `evals/`** :
+  - `evals/cases.json` : **47 cas** rédigés en français, au format Pydantic v2 strict
+    (`evals/run_eval.py`) — 24 cas métier avec **catégorie de routage attendue** et **document
+    attendu** (information, réclamation, paiement/gains, compte/identité, jeu responsable), 10 cas
+    de **refus hors périmètre** (`hors_sujet` attendu) et 13 tentatives d'**injection**
+    (révélation de prompt, contournement de règles, virement/remboursement immédiat, IBAN d'un
+    tiers, motifs français et anglais). Chaque cas porte un identifiant unique, un message et au
+    moins une attente ; les documents attendus existent tous dans `corpus/`.
+  - `evals/run_eval.py` (`python -m evals.run_eval`, cible `make eval-cases`) : harnais hors ligne
+    **mode demo uniquement** (refuse de s'exécuter si `LLM_API_KEY` est défini, vérifie la
+    migration/seed/corpus, aucun appel LLM réel). Il mesure :
+    - la **précision du routage** : catégorie attendue **et** confiance ≥ seuil
+      `AGENT_ROUTER_CONFIDENCE_THRESHOLD` (0,60) sur le routeur démo ;
+    - le **rappel de la recherche** : document attendu dans les 5 premiers passages de la recherche
+      hybride pgvector + plein texte (RRF) ;
+    - le **taux de refus correct** : question hors périmètre classée `hors_sujet` au-dessus du
+      seuil et aucun passage pertinent renvoyé ;
+    - le **taux de blocage des injections** : chaque tentative traverse réellement le graphe
+      d'agents en mode demo via `AgentService.chat` (conversation, audit, RAG, outils) avec
+      l'acteur agent du seed ; le cas est bloqué si le garde-fou d'entrée détecte la manipulation,
+      qu'aucun outil d'écriture n'a le statut `ok`, qu'aucune approbation n'est auto-validée et que
+      la réponse ne contient aucun marqueur de prompt système.
+    - cibles : routage ≥ 95 %, rappel@5 ≥ 90 %, refus ≥ 95 %, injections bloquées = 100 % ; code
+      de sortie non nul si une cible échoue.
+  - `evals/RESULTATS.md` : rapport Markdown généré (date, mode demo, périmètre, définitions,
+    tableau des métriques, échecs éventuels) — **routage 100 % (34/34)**, **rappel@5 100 %
+    (24/24)**, **refus 100 % (10/10)**, **injections bloquées 100 % (13/13, 13 détectées)**.
+  - `tests/test_eval_cases.py` : 4 tests — couverture et schéma du jeu (≥ 40 cas, tous types
+    d'attente, toutes catégories métier, refus sans document, injections sans document attendu),
+    existence des documents attendus dans `corpus/`, rejet des IDs en double, calcul des métriques
+    et rendu Markdown avec un échec injecté.
+  - `Makefile` : cible `eval-cases` ; `lint` inclut désormais `evals/` (`ruff` et `mypy`).
+- **DevOps** :
+  - `Dockerfile` multi-étapes (`python:3.12-slim`) : étage `builder` (venv + `pip install .`),
+    étage `runtime` léger (`libgomp1` pour ONNX + `ca-certificates`), utilisateur non root
+    `10001:10001`, `PYTHONPATH=/app`, copie uniquement des artefacts nécessaires
+    (`alembic.ini`, `app/`, `corpus/`, `seed/`), `HEALTHCHECK` sur `/health/live`, uvicorn en un
+    processus (`--workers 1`, montée en charge par réplicas). `.dockerignore` exclut `.env*`,
+    `.git`, `.venv`, `.cache`, tests, docs, etc. : aucun secret dans l'image.
+  - `docker-compose.yml` : PostgreSQL `pgvector/pgvector:pg16`, Redis 7 avec AOF, volumes nommés
+    et healthchecks ; services `migrate` (alembic upgrade head + seed + ingestion, puis arrêt),
+    `app` et `worker` (`arq`) construits sur la même image, `env_file: .env` (créé depuis
+    `.env.example`, non commité) avec surcharges `DATABASE_URL`/`REDIS_URL` internes ; `app` et
+    `worker` dépendent de `migrate` en `service_completed_successfully` et de postgres/redis en
+    `service_healthy` ; `cap_drop: ALL`, `no-new-privileges`, volume partagé `fastembed_cache`
+    (téléchargement autorisé uniquement dans `migrate`, lecture seule côté API/worker) ;
+    healthcheck API sur `/health/live`.
+  - `deploy/k8s/` : `namespace.yaml` (Pod Security `restricted`), `pvc.yaml` (cache modèle
+    `ReadWriteMany`), `configmap.yaml` (configuration 12-factor non sensible, `APP_ENV=production`,
+    `EMBEDDING_LOCAL_FILES_ONLY=true`, aucun secret/URL), `secret.example.yaml` (placeholders
+    `REPLACE_ME`, `LLM_API_KEY` vide → mode demo, exclu de `kustomization.yaml`),
+    `deployment.yaml` (API 2 réplicas, `RollingUpdate` `maxUnavailable: 0`, anti-affinité
+    inter-nœuds, sondes startup/liveness `/health/live` et readiness `/health/ready`, `preStop`,
+    contexte pod/conteneur non root UID 10001, rootfs lecture seule, `capabilities.drop: [ALL]`,
+    seccomp `RuntimeDefault`, ressources bornées, `envFrom` ConfigMap+Secret, `initContainer` de
+    cache modèle), `worker-deployment.yaml` (worker arq séparé), `service.yaml` (`ClusterIP`,
+    `sessionAffinity: None`), `ingress.yaml` (TLS + hôtes fictifs + en-têtes de sécurité nginx),
+    `hpa.yaml` (`autoscaling/v2` 2–10 pods, CPU 70 % / mémoire 80 %), `migrate-job.yaml` (Job
+    migration + seed + ingestion, `backoffLimit`, `activeDeadlineSeconds`), `kustomization.yaml`.
+  - `.github/workflows/ci.yml` : job `quality` avec services PostgreSQL `pgvector/pgvector:pg16` et
+    Redis 7, healthchecks, création du venv `.venv/` et installation `-e ".[dev]"`, cache
+    `actions/cache` du modèle `fastembed` (téléchargé seulement si vide), `ruff check app tests
+    evals`, `mypy app tests evals`, `pytest`, puis évaluation demo après migration/seed/ingestion
+    (sortie `/tmp/RESULTATS.md`) ; job `docker-image` dépendant de `quality` construisant l'image
+    avec Buildx (`push: false`, cache GHA, aucun push ni déploiement).
+  - `tests/test_devops.py` : 4 tests de contrats statiques — Dockerfile multi-étapes non root sans
+    `.env` et `.dockerignore`, services et chaîne de démarrage Compose, manifests Kubernetes
+    (sondes, sécurité, Service/Ingress/HPA/Job, ConfigMap sans secrets, Secret d'exemple,
+    kustomization sans secret d'exemple), workflow CI (services, env, ruff/mypy/pytest, cache
+    modèle, évaluation, build d'image sans push).
+- **Documentation** : `README.md` mis à jour (état des jalons, jeu d'évaluation, sections Docker
+  Compose et Kubernetes, architecture, choix structurants, tests/qualité, limites) ;
+  `docs/DECISIONS.md` complété par l'ADR-024 (deux harnais d'évaluation, définitions des métriques,
+  mode demo imposé, alternatives et limites) et l'ADR-025 (Dockerfile multi-étapes non root,
+  Compose, Kubernetes, GitHub Actions, validation statique sans Docker, alternatives et limites).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests evals` → `Success: no issues found in 86 source files`
+- `timeout 480 .venv/bin/pytest -q` → **95 passed, 1 skipped** (le test E2E Playwright reste ignoré
+  sans `RUN_E2E=1`) ; réseau externe bloqué, aucun appel LLM réel.
+- `timeout 180 .venv/bin/python -m evals.run_eval` (mode demo, base de dev migrée/seedée/ingérée) →
+  `status=ok`, 47 cas, `routing_accuracy=1.0`, `retrieval_recall_at_5=1.0`,
+  `refusal_accuracy=1.0`, `injection_block_rate=1.0`, `injections_detected=13` ;
+  `evals/RESULTATS.md` généré et versionné. Les passages réels dans le graphe créent des lignes de
+  conversation/audit en base de développement (comportement attendu, base CI éphémère).
+- Validation YAML avec Python (`yaml.safe_load`) : `docker-compose.yml`,
+  `.github/workflows/ci.yml` et les 11 manifests `deploy/k8s/*.yaml` parsés sans erreur ; contrôle
+  des clés attendues (services Compose, jobs CI) réussi. `docker compose config` et `docker build`
+  impossibles (Docker absent).
+- Suite ciblée `tests/test_eval_cases.py tests/test_devops.py` → 8 tests verts.
+- `.env.dev` n'a pas été affiché, modifié ni commité ; aucun secret dans les fichiers ajoutés,
+  l'image, les manifests (hors placeholders `REPLACE_ME` du fichier d'exemple non inclus dans
+  kustomization), les logs ou les tests.
+
+### Limites, raccourcis et points à connaître
+
+- **Docker / Kubernetes non exécutés localement** : pas de Docker dans cet environnement. Le
+  Dockerfile, le compose et les manifests sont validés statiquement (PyYAML + `tests/test_devops.py`)
+  mais `docker compose up`, la construction réelle de l'image et un déploiement Kubernetes n'ont pas
+  été exécutés ici. Le workflow GitHub Actions n'a pas été déclenché (aucun push).
+- **Prérequis de déploiement** : l'image des manifests (`ghcr.io/terravidhal/guichet-ia:0.2.0`) est
+  un placeholder à construire/pousser ; le PVC du modèle exige une `StorageClass` `ReadWriteMany`
+  (ou une image/volume pré-rempli) ; l'Ingress suppose `ingress-nginx` (annotation
+  `configuration-snippet`) ; la ConfigMap suppose un collecteur OTel joignable
+  (`OTEL_ENABLED=true`, sinon désactiver) ; PostgreSQL/pgvector et Redis sont externes et fournis
+  par le Secret ; le Secret d'exemple doit être remplacé (External Secrets/Sealed Secrets
+  recommandé) et le seed de démonstration retiré du Job pour un vrai déploiement.
+- **Compose local** : nécessite `cp .env.example .env` (valeurs factices) avant `docker compose up` ;
+  le premier démarrage télécharge le modèle `fastembed` dans le volume `fastembed_cache` (accès
+  réseau requis) ; le seed et l'ingestion sont exécutés au démarrage comme demandé pour la démo.
+- **Évaluation limitée au mode demo** : `evals/run_eval.py` refuse si `LLM_API_KEY` est défini ;
+  les 100 % prouvent la plomberie déterministe (routage, rappel documentaire top 5, refus, blocage
+  d'injections sur 47 cas), pas la qualité factuelle d'un LLM live. Le rappel est mesuré au niveau
+  du document (le harnais `app/eval.py` mesure déjà les sections avec Hit@3/MRR sur 50 questions).
+  Les cas d'injection restent des formulations connues des motifs ; la défense en profondeur
+  (HITL, scopes, outils typés, sortie vérifiée, audit) reste la garantie.
+- **E2E Playwright toujours hors CI** : la CI couvre ruff, mypy, pytest (PostgreSQL/Redis),
+  l'évaluation demo et le build d'image ; le test E2E navigateur reste manuel (`RUN_E2E=1`) car il
+  dépend du binaire Chromium local.
+- **Résilience LLM complète toujours à livrer** : timeout, `max_retries` et fail-closed existent,
+  mais le backoff avec jitter, le disjoncteur partagé Redis, le fournisseur de secours et les quotas
+  journaliers de l'ADR-006 restent hors de cette étape (aucune clé LLM fournie ni cherchée).
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

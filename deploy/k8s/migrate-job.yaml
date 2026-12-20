@@ -1,0 +1,72 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: guichet-ia-migrate
+  namespace: guichet-ia
+  labels:
+    app.kubernetes.io/name: guichet-ia
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: guichet-ia
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/terravidhal/guichet-ia:0.2.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-ec"]
+          args:
+            - |
+              alembic upgrade head
+              python -m app.db.seed
+              mkdir -p "$EMBEDDING_CACHE_DIR"
+              python -m app.rag.ingest
+          envFrom:
+            - configMapRef:
+                name: guichet-ia-config
+            - secretRef:
+                name: guichet-ia-secrets
+          env:
+            - name: HOME
+              value: /tmp
+            # The job may populate the shared model cache; API pods then read it only.
+            - name: EMBEDDING_LOCAL_FILES_ONLY
+              value: "false"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: guichet-ia-models
+        - name: tmp
+          emptyDir: {}

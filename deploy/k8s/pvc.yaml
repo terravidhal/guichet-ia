@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: guichet-ia-models
+  namespace: guichet-ia
+  labels:
+    app.kubernetes.io/name: guichet-ia
+spec:
+  # The fastembed model (~240 MB) is shared by every API and worker pod.
+  # Use a storage class that supports ReadWriteMany (or pre-bake the model in a
+  # dedicated image / ReadOnlyMany volume for your cluster).
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 2Gi
