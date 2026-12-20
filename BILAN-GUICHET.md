@@ -1,5 +1,25 @@
 # Bilan — Guichet IA (PariDemo fictif)
 
+## Passe 5 (20/12) : console finale et captures encadrées de l'accueil
+
+- **Console dans l'allure TerraVidhal UI** : thème sombre par défaut, en-tête TVUI (marque, liens,
+  bouton de thème, pilule dorée « Approbations » avec compteur pour le superviseur), pied de page à
+  colonnes et titres de page à l'échelle TVUI (`Cal Sans`, 32 à 52 px). Routes, noms de champs et
+  identifiants inchangés.
+- **Guichet plus lisible** : citations numérotées `[1]`, `[2]`, `[3]` dans la réponse, alignées sur
+  la liste « Sources citées » ; références complètes en infobulle, extraits nettoyés des puces
+  Markdown et du titre de section dupliqué.
+- **Captures de l'accueil** : images encadrées refaites à partir des vraies pages finales de la
+  console (1440 × 900 pour les blocs alternés et la tuile du tableau de bord, 1000 × 1000 pour les
+  deux grandes tuiles guichet et approbations afin d'éviter tout rognage latéral).
+- **Captures publiées** : 24 fichiers régénérés dans `docs/captures/` (accueil, guichet,
+  approbations, tableau de bord, trace, à propos en 1440 et 390, sombre et clair) plus
+  `reference-tvui.png` recapturée en 1440 × 900 ; comparaison avec la référence TVUI (fond sombre,
+  ciel étoilé, titre centré, pilule dorée, captures encadrées).
+- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `node --check` OK, `pytest`
+  121 passés + 1 E2E ignoré sans `RUN_E2E=1`, aucun débordement horizontal à 390 px dans les deux
+  thèmes, inspection visuelle des captures. Aucun push ni déploiement.
+
 ## Passe 4 (20/12) : accueil public, sombre par défaut et cache des fichiers statiques
 
 - **Cache des fichiers statiques** : `app/web/routes.py` calcule au démarrage une empreinte courte

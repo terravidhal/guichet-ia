@@ -77,6 +77,7 @@
     if (sectionLabel && text.trimStart().startsWith(sectionLabel)) {
       text = text.trimStart().slice(sectionLabel.length);
     }
+    text = text.replace(/^\s*[-•*]\s+/, "");
     text = text.replace(/(^|\s)#{1,6}\s+/g, "$1");
     text = text.replace(/\*\*/g, "").replace(/`/g, "");
     text = text.replace(/(\s*\|\s*:?-{2,}:?\s*)+\|?/g, " ");
@@ -87,7 +88,7 @@
     return text.length > 200 ? `${text.slice(0, 197).trimEnd()}…` : text;
   }
 
-  function appendInline(container, text, byCitation) {
+  function appendInline(container, text, byCitation, citationIndex) {
     const value = String(text || "");
     const pattern = /\*\*([^*]+)\*\*|\[([^\[\]§]+?)\s+§\s+([^\[\]]+?)\]/g;
     let cursor = 0;
@@ -102,8 +103,10 @@
         const citation = `[${match[2].trim()} § ${match[3].trim()}]`;
         const source = byCitation.get(citation);
         if (source) {
-          const link = el("a", "citation-link", citation);
+          const number = citationIndex.get(citation);
+          const link = el("a", "citation-link", number ? `[${number}]` : citation);
           link.href = sourceHref(source);
+          link.title = citation;
           container.appendChild(link);
         } else {
           container.appendChild(document.createTextNode(match[0]));
@@ -116,7 +119,7 @@
     }
   }
 
-  function appendTable(container, rows, byCitation) {
+  function appendTable(container, rows, byCitation, citationIndex) {
     if (!rows.length) return;
     const wrapper = el("div", "table-scroll answer-table-wrap");
     const table = el("table", "data-table answer-table");
@@ -128,7 +131,7 @@
       for (const cell of header) {
         const th = el("th");
         th.scope = "col";
-        appendInline(th, cell, byCitation);
+        appendInline(th, cell, byCitation, citationIndex);
         headRow.appendChild(th);
       }
       thead.appendChild(headRow);
@@ -139,7 +142,7 @@
       const tr = el("tr");
       for (const cell of row) {
         const td = el("td");
-        appendInline(td, cell, byCitation);
+        appendInline(td, cell, byCitation, citationIndex);
         tr.appendChild(td);
       }
       tbody.appendChild(tr);
@@ -149,11 +152,7 @@
     container.appendChild(wrapper);
   }
 
-  function appendAnswerWithCitations(container, answer, sources) {
-    const byCitation = new Map();
-    for (const source of sources || []) {
-      byCitation.set(source.citation, source);
-    }
+  function appendAnswerWithCitations(container, answer, byCitation, citationIndex) {
     const lines = String(answer || "").replace(/\r\n?/g, "\n").split("\n");
     let index = 0;
     while (index < lines.length) {
@@ -173,7 +172,7 @@
           }
           index += 1;
         }
-        appendTable(container, rows, byCitation);
+        appendTable(container, rows, byCitation, citationIndex);
         continue;
       }
       const bulletMatch = trimmed.match(/^(?:[•*+-]|\d+[.)])\s+(.+)$/);
@@ -185,7 +184,7 @@
           const itemMatch = itemLine.match(/^(?:[•*+-]|\d+[.)])\s+(.+)$/);
           if (!itemMatch) break;
           const li = el("li");
-          appendInline(li, itemMatch[1], byCitation);
+          appendInline(li, itemMatch[1], byCitation, citationIndex);
           list.appendChild(li);
           index += 1;
         }
@@ -203,7 +202,7 @@
       }
       if (paragraphLines.length) {
         const paragraph = el("p", "answer-paragraph");
-        appendInline(paragraph, paragraphLines.join(" "), byCitation);
+        appendInline(paragraph, paragraphLines.join(" "), byCitation, citationIndex);
         container.appendChild(paragraph);
       }
     }
@@ -236,8 +235,19 @@
     header.appendChild(traceLink);
     card.appendChild(header);
 
+    const cited = new Set((data.citations || []).map((citation) => String(citation)));
+    const filteredSources = (data.sources || []).filter(
+      (source) => !cited.size || cited.has(source.citation)
+    );
+    const sources = filteredSources.length ? filteredSources : (data.sources || []);
+    const byCitation = new Map();
+    const citationIndex = new Map();
+    sources.forEach((source, position) => {
+      if (!byCitation.has(source.citation)) byCitation.set(source.citation, source);
+      if (!citationIndex.has(source.citation)) citationIndex.set(source.citation, position + 1);
+    });
     const answer = el("div", "message-text message-content");
-    appendAnswerWithCitations(answer, data.answer || "", data.sources || []);
+    appendAnswerWithCitations(answer, data.answer || "", byCitation, citationIndex);
     card.appendChild(answer);
 
     const metaParts = [];
@@ -251,11 +261,6 @@
       card.appendChild(el("p", "meta-line", metaParts.join(" · ")));
     }
 
-    const cited = new Set((data.citations || []).map((citation) => String(citation)));
-    const filteredSources = (data.sources || []).filter(
-      (source) => !cited.size || cited.has(source.citation)
-    );
-    const sources = filteredSources.length ? filteredSources : (data.sources || []);
     if (sources.length) {
       const sourcesSection = el("section", "sources-section");
       sourcesSection.appendChild(el("h3", "sources-title", "Sources citées"));
@@ -264,9 +269,9 @@
         const item = el("li", "source-item");
         const link = el("a", "source-link");
         link.href = sourceHref(source);
+        link.title = source.citation;
         link.appendChild(el("strong", "source-doc", source.document_title));
         link.appendChild(el("span", "source-section", source.section));
-        link.appendChild(el("span", "source-citation", source.citation));
         item.appendChild(link);
         item.appendChild(el("p", "source-excerpt", cleanExcerpt(source.excerpt, source.section)));
         list.appendChild(item);
@@ -549,8 +554,8 @@
     tiles.forEach((tile, index) => {
       tile.animate(
         [
-          { opacity: 0, clipPath: "inset(0 0 100% 0 round 10px)" },
-          { opacity: 1, clipPath: "inset(0 0 0 0 round 10px)" },
+          { opacity: 0, clipPath: "inset(0 0 100% 0 round 6px)" },
+          { opacity: 1, clipPath: "inset(0 0 0 0 round 6px)" },
         ],
         { duration: 900, delay: 250 + index * 170, easing: ease, fill: "backwards" }
       );

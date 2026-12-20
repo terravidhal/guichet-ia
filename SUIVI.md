@@ -1381,3 +1381,57 @@
 - **Thème et JavaScript** : sans JavaScript, le contenu reste visible et le thème sombre par
   défaut s'applique, mais le bouton de thème et les étoiles animées ne fonctionnent pas.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape style 5 : console finale et captures encadrées de l'accueil
+
+### Fait
+
+- **Console dans l'allure TerraVidhal UI** : les pages de la console gardent le thème sombre par
+  défaut (`#111113`), l'en-tête TVUI (marque à gauche, liens, bouton de thème, pilule dorée
+  « Approbations » avec le compteur pour les superviseurs) et le pied de page à colonnes. Les
+  titres de page prennent l'échelle TVUI (`Cal Sans`, 32 à 52 px, interligne 1,05) ; les noms de
+  champs, identifiants et routes n'ont pas changé.
+- **Guichet plus lisible** (`app/web/static/app.js`, `app.css`) : les citations dans les réponses
+  deviennent des liens numérotés `[1]`, `[2]`, `[3]` alignés sur la liste numérotée « Sources
+  citées » ; la référence complète reste en infobulle. Les puces Markdown en tête d'extrait sont
+  retirées et le numéro de citation redondant n'est plus affiché dans la liste des sources. Rendu
+  toujours construit par `textContent` (aucun `innerHTML`).
+- **Captures encadrées de l'accueil refaites avec les vraies pages finales** :
+  `app/web/static/captures/` contient les captures 1440 × 900 de `guichet`, `approbations`,
+  `tableau-de-bord` et `trace` (sombre et clair) pour les blocs alternés et la tuile du tableau de
+  bord, plus des captures carrées 1000 × 1000 `guichet-tile-*` et `approbations-tile-*` pour les
+  deux grandes tuiles de la grille afin que les titres et le contenu ne soient plus rognés sur les
+  côtés.
+- **Captures publiées** : les 24 fichiers de `docs/captures/` (`accueil`, `chat`, `approvals`,
+  `trace`, `dashboard`, `about` × `1440/390` × `dark/light`) ont été régénérés en mode démo après
+  remise à zéro du compte admin, question sourcée, demande de remboursement en attente, approbation
+  superviseur et trace. La référence `https://terravidhalui.terravidhal.me` a été recapturée en
+  1440 × 900 dans `docs/captures/reference-tvui.png`. Comparaison faite avec l'accueil : même fond
+  sombre, ciel étoilé avec étoiles filantes dorées, grand titre centré, pilule dorée et captures
+  de la console encadrées façon fenêtre de navigateur.
+- **Contrôles** : largeur nulle sans débordement horizontal (`scrollWidth - innerWidth = 0`) sur
+  l'accueil, à propos, le guichet, le tableau de bord, les approbations et la trace à 390 px dans
+  les deux thèmes ; chaque capture a été relue visuellement (titres entiers, textes lisibles,
+  captures empilées sur mobile).
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 60 node --check app/web/static/app.js` → syntaxe valide.
+- `timeout 600 .venv/bin/pytest -q` → **121 passés + 1 E2E ignoré** sans `RUN_E2E=1`.
+- Captures : 25 PNG dans `docs/captures/` (24 captures + `reference-tvui.png`) et 12 PNG dans
+  `app/web/static/captures/` ; dimensions et absence de débordement vérifiées.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code ou les
+  captures.
+
+### Limites, raccourcis et points à connaître
+
+- **Captures de la documentation** : les fichiers de `docs/captures/` sont des captures pleine
+  page (largeur 1440 px ou 390 px) ; la référence TVUI et les images encadrées de l'accueil sont
+  des captures de fenêtre 1440 × 900.
+- **Ordre de la trace** : inchangé à cette passe (les événements différés peuvent apparaître après
+  les appels d'outils écrits immédiatement) ; la chaîne d'audit et les durées restent exactes.
+- **Cache et mouvement** : versionnement `?v=<empreinte>` de `app.css` et `app.js` conservé ;
+  animations désactivées avec `prefers-reduced-motion` et contenu visible sans JavaScript.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

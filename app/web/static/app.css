@@ -2217,7 +2217,7 @@ html.theme-anim::view-transition-new(root) {
 .home .tile {
   position: absolute;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 6px;
   overflow: hidden;
   background: var(--surface);
   text-decoration: none;
@@ -2609,6 +2609,18 @@ html.theme-anim::view-transition-new(root) {
   font-size: 22px;
   line-height: 1.15;
   margin: 0 0 4px;
+}
+
+/* Console pages use the same page-title scale as the rest of TerraVidhal UI. */
+.page-heading h1,
+.error-block h1 {
+  font-family: var(--font-cal), var(--font-geist), system-ui, sans-serif;
+  font-weight: 400;
+  font-size: clamp(32px, 4.4vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  max-width: 20ch;
+  margin-bottom: 10px;
 }
 
 @media (max-width: 900px) {

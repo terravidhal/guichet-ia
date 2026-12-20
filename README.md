@@ -18,7 +18,7 @@ Décisions d'architecture (ADR) : [`docs/DECISIONS.md`](docs/DECISIONS.md) · Te
 
 Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thèmes sombre
 par défaut et clair) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026
-(passe 4 : accueil public TerraVidhal UI, ciel étoilé et captures encadrées). Les 24 fichiers
+(passe 5 : console finale TerraVidhal UI et captures encadrées de l'accueil). Les 24 fichiers
 couvrent `accueil`, `chat`, `approvals`, `trace`, `dashboard` et `about` en `-1440-light.png`,
 `-1440-dark.png`, `-390-light.png` et `-390-dark.png`. La capture de la référence TVUI
 (`reference-tvui.png`, 1440 × 900) est conservée pour comparaison ; le site sombre par défaut
