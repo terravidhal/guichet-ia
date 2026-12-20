@@ -911,3 +911,39 @@
   (dimensionnement et coûts dans `docs/ECHELLE.md`). Le scaling KEDA sur longueur de file est
   décrit mais pas encore appliqué dans le chart (HPA CPU/mémoire seulement).
 - **Aucun push ni déploiement** : commit local avec l'auteur du dernier commit existant.
+
+## 20 décembre 2026 — Étape finale : vérifications complètes, scénario réclamation et README recruteur
+
+### Fait
+
+- **Revue de bout en bout** : reprise du dépôt existant, lecture de l'état, des tests, du plan et
+  des résultats versionnés.
+- **Scénario « réclamation qui crée un ticket » complété en mode demo** : `create_ticket` ajouté
+  au profil de `agent_reclamations` (`app/agents/state.py`), cerveau demo qui crée le ticket
+  lorsqu'une réclamation identifie un client sans `ticket_id` (`app/agents/llm.py`), restitution
+  du ticket créé dans la réponse (`app/agents/graph.py`), test HTTP de bout en bout
+  `test_complaint_creates_ticket_through_agent_graph` (`tests/test_agents.py`).
+- **Vérifications relancées** :
+  - `make lint` : `ruff` et `mypy --strict` verts (88 fichiers).
+  - `make migrate` : à jour ; `make seed` idempotent (8 agences, 3 employés, 10 clients,
+    10 tickets, 19 paiements) ; `make ingest` idempotent (17 documents ignorés car déjà indexés).
+  - `make eval` : 50 questions, Hit@3 1,00, MRR 0,8571, refus hors corpus 1,00, 0 échec.
+  - `make eval-cases` : 47 cas, routage 100 %, rappel@5 100 %, refus 100 %, injections bloquées
+    100 % (13/13), rapport `evals/RESULTATS.md` régénéré.
+  - `pytest` complet : **99 passés, 1 ignoré** (E2E Playwright sans `RUN_E2E=1`), en 111,6 s,
+    aucun appel LLM réel.
+- **Documentation** : `README.md` réécrit en français pour un recruteur technique (résumé en
+  5 lignes en tête, captures 1440/390, diagrammes mermaid d'architecture et du graphe d'agents,
+  lancement `docker compose up`, comptes de démo, six scénarios reproductibles dont réclamation,
+  remboursement avec approbation, injection bloquée et jeu responsable, résultats des évaluations
+  et de la charge, choix techniques et limites honnêtes). `BILAN-GUICHET.md` créé : ce qui marche,
+  ce qui manque, temps réel, checklist de mise en ligne.
+- **Commit local** avec l'auteur du dernier commit (`terravidhal`), sans push ni déploiement.
+
+### Limites et raccourcis (inchangés ou précisés)
+
+- Mode live toujours non validé faute de clé ; résilience LLM complète (backoff/jitter,
+  disjoncteur Redis, secours, quotas journaliers) non câblée.
+- Archivage planifié de l'audit non livré ; Docker/Kubernetes/Helm non exécutés (validation
+  statique) ; aucune API temps réel/streaming SSE (réponses synchrones).
+- Charge mesurée en mode demo sur machine partagée ; `.env.dev` jamais affiché, modifié ni commité.

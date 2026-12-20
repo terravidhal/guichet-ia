@@ -318,6 +318,26 @@ class DemoBrain:
         if agent is AgentName.FAQ:
             return AgentDecision(finish=True)
 
+        if (
+            agent is AgentName.RECLAMATIONS
+            and client_id
+            and not ticket_id
+            and "create_ticket" not in attempted
+            and "create_ticket" in allowed_tools
+        ):
+            compact = " ".join(message.split())
+            return AgentDecision(
+                tool_name="create_ticket",
+                arguments={
+                    "client_id": client_id,
+                    "subject": compact[:300] or "Réclamation client",
+                    "body": message[:4000],
+                    "category": state.get("category") or "reclamation",
+                    "priority": state.get("priority") or "P3",
+                    "assigned_agent": agent.value,
+                },
+            )
+
         if agent in {AgentName.RECLAMATIONS, AgentName.PAIEMENTS}:
             payment_attempted = "get_payment_status" in attempted
             if not payment_attempted and "get_payment_status" in allowed_tools:

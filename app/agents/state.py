@@ -38,8 +38,9 @@ AGENT_TOOL_PROFILES: dict[AgentName, frozenset[str]] = {
     AgentName.FAQ: frozenset(),
     AgentName.RECLAMATIONS: frozenset(
         {
-            "get_ticket",
             "search_client",
+            "create_ticket",
+            "get_ticket",
             "get_payment_status",
             "update_ticket",
             "propose_refund",

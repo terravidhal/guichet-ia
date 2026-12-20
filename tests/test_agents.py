@@ -970,6 +970,48 @@ async def test_sensitive_account_unblock_goes_through_human_approval(
         await _cleanup_temp_client(app, temp_id)
 
 
+async def test_complaint_creates_ticket_through_agent_graph(
+    client: httpx.AsyncClient,
+    app: FastAPI,
+    db_session: AsyncSession,
+    test_settings: Settings,
+) -> None:
+    temp_id = await _temp_client(app)
+    try:
+        agent_headers = await _agent_headers(client, test_settings)
+        response = await client.post(
+            "/chat",
+            headers=agent_headers,
+            json={
+                "message": (
+                    f"Le client {temp_id} dépose une réclamation pour un litige "
+                    "sur le délai de traitement de son dossier."
+                ),
+                "client_id": temp_id,
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["status"] == "completed"
+        assert body["category"] == "reclamation"
+        assert body["agent"] == "agent_reclamations"
+        created = [
+            action for action in body["actions"] if action["tool"] == "create_ticket"
+        ]
+        assert len(created) == 1
+        assert created[0]["status"] == "ok"
+        ticket_id = created[0]["result"]["ticket"]["id"]
+        assert ticket_id in body["answer"]
+        db_session.expire_all()
+        ticket = await db_session.get(Ticket, ticket_id)
+        assert ticket is not None
+        assert ticket.client_id == temp_id
+        assert ticket.category == "reclamation"
+        assert ticket.assigned_agent == "agent_reclamations"
+    finally:
+        await _cleanup_temp_client(app, temp_id)
+
+
 async def test_chat_requires_authentication(client: httpx.AsyncClient) -> None:
     response = await client.post("/chat", json={"message": "Bonjour"})
     assert response.status_code == 401

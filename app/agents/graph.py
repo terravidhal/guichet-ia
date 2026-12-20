@@ -165,6 +165,12 @@ def _facts_from_history(state: AgentState) -> list[str]:
                 f"Ticket {result['ticket'].get('id')} mis à jour "
                 f"(statut {result['ticket'].get('status')})."
             )
+        elif tool == "create_ticket" and isinstance(result.get("ticket"), dict):
+            ticket = result["ticket"]
+            facts.append(
+                f"Réclamation enregistrée dans le ticket {ticket.get('id')} "
+                f"(priorité {ticket.get('priority')}, statut {ticket.get('status')})."
+            )
     return facts
 
 
