@@ -1,6 +1,34 @@
 # Bilan — Guichet IA (PariDemo fictif)
 
-## Passe 5 (20/12) : console finale et captures encadrées de l'accueil
+## Passe 4 (20/12) : allure TerraVidhal UI
+
+- **Ce qui a changé** : accueil public sur `/ui/login` (la route de connexion devient l'accueil,
+  `/` et `/ui/` anonyme y mènent sans casser les tests) ; thème sombre `#111113` par défaut sur
+  l'accueil et toute la console, thème clair conservé par le bouton ; en-tête et pied TerraVidhal
+  UI, grand titre Cal Sans centré sur le ciel étoilé et les étoiles filantes dorées, bouton
+  principal en pilule dorée `--foil` « Essayer la démo », bouton contour « Comment ça marche »,
+  grille de captures encadrées de la console, section « Une demande, du guichet au superviseur »
+  en lignes avec flèches et puces bleues, quatre blocs alternés (5 agents, réponses sourcées,
+  validation humaine avec badge or, sécurité et audit), comptes de démonstration en lignes avec
+  « Utiliser ». Le CSS et le JS sont servis avec `?v=<empreinte courte>` calculée au démarrage.
+  Revue finale : le contraste de la pilule dorée en thème clair est corrigé (texte sombre sur
+  feuille dorée, de 4,77:1 à 14,90:1 selon le point du dégradé).
+- **Captures** : 24 fichiers régénérés dans `docs/captures/` (`accueil`, `chat`, `approvals`,
+  `trace`, `dashboard`, `about` en 1440 × 900 et 390 × 844, sombre et clair) et
+  `reference-tvui.png` recapturée sur `https://terravidhalui.terravidhal.me` en 1440 × 900 ; les
+  12 copies de la console sont régénérées dans `app/web/static/captures/` (dont les tuiles
+  1000 × 1000). Comparaison visuelle avec la référence : même fond sombre, ciel étoilé, titre
+  centré, pilule dorée et captures encadrées ; aucun débordement horizontal à 390 px.
+- **À vérifier en ligne par Claude** : ouvrir `https://guichet-ia.terravidhal.me` (ou `/ui/login`)
+  et contrôler le thème sombre par défaut, le bouton de thème clair/sombre, le rechargement de
+  `app.css?v=...` et `app.js?v=...` après déploiement, l'en-tête superviseur avec la pilule
+  « Approbations » et son compteur, l'affichage mobile 390 px sans débordement, et la présence des
+  captures dans `docs/captures/`. Vérification locale finale : `ruff` OK, `mypy --strict` OK
+  (95 fichiers), `pytest` 122 passés + 1 E2E ignoré sans `RUN_E2E=1` (123 collectés), `make eval`
+  (Hit@3 1,00, MRR 0,833, refus 1,00) et `make eval-cases` (routage, rappel, refus et injections
+  100 %) verts. Aucun push ni déploiement.
+
+## Détails (20/12) : console finale et captures encadrées de l'accueil
 
 - **Console dans l'allure TerraVidhal UI** : thème sombre par défaut, en-tête TVUI (marque, liens,
   bouton de thème, pilule dorée « Approbations » avec compteur pour le superviseur), pied de page à
@@ -17,10 +45,10 @@
   `reference-tvui.png` recapturée en 1440 × 900 ; comparaison avec la référence TVUI (fond sombre,
   ciel étoilé, titre centré, pilule dorée, captures encadrées).
 - **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `node --check` OK, `pytest`
-  121 passés + 1 E2E ignoré sans `RUN_E2E=1`, aucun débordement horizontal à 390 px dans les deux
+  122 passés + 1 E2E ignoré sans `RUN_E2E=1`, aucun débordement horizontal à 390 px dans les deux
   thèmes, inspection visuelle des captures. Aucun push ni déploiement.
 
-## Passe 4 (20/12) : accueil public, sombre par défaut et cache des fichiers statiques
+## Détails (20/12) : accueil public, sombre par défaut et cache des fichiers statiques
 
 - **Cache des fichiers statiques** : `app/web/routes.py` calcule au démarrage une empreinte courte
   SHA-256 de `app.css` et `app.js` (`STATIC_ASSETS`) et les pages chargent
@@ -63,7 +91,7 @@
 - **Tests** : `tests/test_web_ui.py` vérifie en plus le thème sombre par défaut et les URL
   versionnées de `app.css`/`app.js` ; le test E2E Playwright attend le titre de l'accueil et capture
   `accueil-*`.
-- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `pytest` 121 passés + 1 E2E
+- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `pytest` 122 passés + 1 E2E
   ignoré sans `RUN_E2E=1`, `node --check` OK, captures régénérées en mode démo local (uvicorn sur
   `127.0.0.1`, port libre au-dessus de 8100, conteneurs de dev existants).
 - **Limites et raccourcis** : les cadres de l'accueil utilisent pour l'instant des copies statiques
@@ -93,7 +121,7 @@
   `-1440-light.png`, `-1440-dark.png`, `-390-light.png`, `-390-dark.png`. Captures régénérées en
   mode démo après connexion agent, question sourcée et demande de remboursement en attente,
   puis approbation superviseur ; chacune a été inspectée (aucun débordement, aucune coupure).
-- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `pytest` 121 passés + 1 E2E
+- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `pytest` 122 passés + 1 E2E
   ignoré sans `RUN_E2E=1`, `make eval` Hit@3 1,00 / MRR 0,833 / refus 1,00, `make eval-cases`
   47 cas à 100 % (routage, rappel@5, refus, injections).
 - **À vérifier en ligne (Claude)** : ouvrir `https://guichet-ia.terravidhal.me/ui/login` en clair
@@ -109,7 +137,7 @@ _Étape du 20 décembre 2026 — remise à niveau, vérifications complètes et 
 
 ## Ce qui marche (vérifié à cette étape)
 
-- **Qualité** : `make lint` vert (`ruff` + `mypy --strict`, 95 fichiers) ; `pytest` **121 passés,
+- **Qualité** : `make lint` vert (`ruff` + `mypy --strict`, 95 fichiers) ; `pytest` **122 passés,
   1 E2E ignoré** sans `RUN_E2E=1` (aucun appel LLM, réseau sortant bloqué).
 - **Données** : migrations Alembic à jour, seed idempotent (8 agences, 3 comptes, 10 clients,
   10 tickets, 19 paiements), ingestion idempotente (17 documents, 169 chunks, embeddings locaux
@@ -218,7 +246,7 @@ alimentée ; `/metrics`, NetworkPolicy et ServiceMonitor sont livrés à l'étap
   l'admin (`POST /ui/admin/reset-demo`, CSRF, seed rechargé, trace `demo.reset`).
 - **Page publique `/a-propos`** (sans connexion) : six lignes, schéma du parcours et lien vers le
   dépôt ; captures 1440/390 refaites, y compris `about-1440.png` et `about-390.png`.
-- **Vérifications** : `ruff` et `mypy --strict` verts (95 fichiers) ; `pytest` **121 passés +
+- **Vérifications** : `ruff` et `mypy --strict` verts (95 fichiers) ; `pytest` **122 passés +
   1 E2E ignoré** ; E2E Playwright exécuté avec captures ; `make eval` Hit@3 1,00, MRR 0,841,
   refus 1,00 ; `make eval-cases` 47 cas, routage/rappel/refus/injections 100 %.
 - **Limites restantes** : mode live non exercé avec une vraie clé ; disjoncteur Redis et

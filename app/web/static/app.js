@@ -35,6 +35,7 @@
   const TOOL_LABELS = {
     search_client: "Recherche client",
     get_ticket: "Lecture du ticket",
+    create_ticket: "Création du ticket",
     get_payment_status: "Statut des paiements",
     update_ticket: "Mise à jour du ticket",
     propose_refund: "Proposition de remboursement",

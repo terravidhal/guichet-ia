@@ -34,11 +34,16 @@
   --gold: light-dark(#8a5a00, #e9b949);
   --dot: light-dark(rgba(37, 99, 235, 0.28), rgba(59, 130, 246, 0.38));
   --soft: light-dark(rgba(24, 24, 27, 0.04), rgba(244, 244, 245, 0.04));
-  --foil: light-dark(
-    linear-gradient(115deg, #7a4f00 0%, #c9952e 28%, #f0cf73 46%, #b07d1c 64%, #e2b552 82%, #8a5a00 100%),
-    linear-gradient(115deg, #b8862b 0%, #e9b949 26%, #fbe7a6 46%, #d6a440 62%, #f3d27a 80%, #a87a24 100%)
+  --foil: linear-gradient(
+    115deg,
+    #b8862b 0%,
+    #e9b949 26%,
+    #fbe7a6 46%,
+    #d6a440 62%,
+    #f3d27a 80%,
+    #a87a24 100%
   );
-  --onfoil: light-dark(#fffaf0, #1a1406);
+  --onfoil: #1a1406;
   --goldglow: light-dark(rgba(201, 149, 46, 0.14), rgba(233, 185, 73, 0.12));
   --success: light-dark(#166534, #6ee7b7);
   --danger: light-dark(#b91c1c, #fca5a5);

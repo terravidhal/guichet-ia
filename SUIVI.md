@@ -1435,3 +1435,72 @@
 - **Cache et mouvement** : versionnement `?v=<empreinte>` de `app.css` et `app.js` conservé ;
   animations désactivées avec `prefers-reduced-motion` et contenu visible sans JavaScript.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape style 6 : vérification finale de l'allure TerraVidhal UI
+
+### Fait
+
+- **Vérifications finales relancées** : `ruff`, `mypy --strict`, `node --check`, toute la suite
+  `pytest` et les deux évaluations (`app.eval` et `evals.run_eval`) sont verts. Le compte exact
+  est **122 passés + 1 E2E ignoré** (123 tests collectés) ; les mentions 121 sont corrigées dans
+  `README.md`, `BILAN-GUICHET.md`, la page d'accueil et les documents de démonstration.
+- **Contraste corrigé** : en thème clair, la feuille `--foil` utilisait un dégradé clair avec un
+  texte blanc (contraste insuffisant sur la pilule dorée). `--foil` est désormais le même dégradé
+  doré dans les deux thèmes avec le texte sombre `--onfoil: #1a1406`, soit de 4,77:1 à 14,90:1
+  selon le point du dégradé ; les autres couples de jetons restent ≥ 4,5:1.
+- **Guichet** : le libellé français de l'outil `create_ticket` (« Création du ticket ») est ajouté
+  aux libellés de `app.js` pour que les neuf outils s'affichent en français.
+- **Captures régénérées** : application lancée en mode démo (uvicorn sur `127.0.0.1:8123`, LLM
+  désactivé, conteneurs de dev existants), remise à zéro de la démo avec le compte administrateur,
+  puis Playwright Python du `.venv` avec
+  `/home/claude2/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome` :
+  - référence `https://terravidhalui.terravidhal.me` recapturée en 1440 × 900 dans
+    `docs/captures/reference-tvui.png` ;
+  - **24 fichiers** dans `docs/captures/` (anciens remplacés) : `accueil`, `chat` avec réponse
+    sourcée, `approvals` (superviseur, demande en attente), `dashboard`, `trace` (après
+    approbation) et `about`, en `-1440-dark`, `-1440-light`, `-390-dark`, `-390-light` ;
+  - **12 fichiers** dans `app/web/static/captures/` : `guichet`, `approbations`,
+    `tableau-de-bord`, `trace` en 1440 × 900 sombre et clair, plus les quatre tuiles carrées
+    1000 × 1000 `guichet-tile-*` et `approbations-tile-*`.
+  - Chaque page a été relue visuellement dans les deux thèmes et aux deux largeurs ; les captures
+    mobiles ont `scrollWidth - innerWidth = 0` partout, le bandeau et le titre ne débordent pas,
+    les captures sont empilées sur mobile et la capture claire de l'accueil est prise en haut de
+    page (le bandeau collant n'est plus au milieu du titre).
+- **Comparaison avec la référence** : même fond sombre `#111113`, ciel étoilé avec étoiles
+  filantes dorées, grand titre Cal Sans centré, sous-titre à mots forts blancs, pilule dorée
+  « Essayer la démo », bouton contour « Comment ça marche » et grille de captures encadrées de la
+  console.
+- **Documentation** : `README.md` (captures recapturées et compte de tests) et
+  `BILAN-GUICHET.md` (section d'en-tête « Passe 4 (20/12) : allure TerraVidhal UI » avec ce que
+  Claude doit vérifier en ligne) mis à jour.
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 60 node --check app/web/static/app.js` → syntaxe valide.
+- `timeout 900 .venv/bin/pytest -o addopts= -q` → **122 passed, 1 skipped** (123 collectés).
+- `timeout 300 .venv/bin/python -m app.eval` → 50 questions, **Hit@3 1,00, MRR 0,8333,
+  refus hors corpus 1,00**, 0 échec.
+- `timeout 300 .venv/bin/python -m evals.run_eval` → 47 cas, **routage 100 %, rappel@5 100 %,
+  refus 100 %, injections bloquées 100 % (13/13)**.
+- Captures : 25 PNG dans `docs/captures/` (24 captures + `reference-tvui.png`) et 12 PNG dans
+  `app/web/static/captures/` ; largeurs et hauteurs vérifiées, débordement nul à 390 px,
+  inspection visuelle de chaque fichier.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code ou les
+  captures.
+
+### Limites, raccourcis et points à connaître
+
+- **Test E2E pytest** : il reste ignoré sans `RUN_E2E=1` ; il n'a pas été lancé avec `RUN_E2E=1`
+  pour ne pas écraser les captures claires publiées (son script force le thème clair), mais le
+  parcours équivalent (connexion agent, question sourcée, remboursement en attente, tableau de
+  bord, approbation superviseur, trace, à-propos) a été joué par Playwright sur l'application de
+  démonstration lors de la génération des captures.
+- **Captures de la documentation** : `docs/captures/` contient des captures pleine page (largeur
+  1440 px ou 390 px) ; `reference-tvui.png` et `app/web/static/captures/` sont des captures de
+  fenêtre (1440 × 900 ou 1000 × 1000).
+- **Référence externe** : `reference-tvui.png` est une capture du site public
+  `https://terravidhalui.terravidhal.me` prise le 20 décembre 2026, sans lien avec le dépôt.
+- **Serveur de capture** : l'uvicorn de démonstration sur `127.0.0.1:8123` est arrêté après les
+  captures ; aucun push ni déploiement n'a été effectué (Claude déploie et vérifie en ligne).

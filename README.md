@@ -17,14 +17,15 @@ Décisions d'architecture (ADR) : [`docs/DECISIONS.md`](docs/DECISIONS.md) · Te
 ## Captures de l'accueil et de la console
 
 Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thèmes sombre
-par défaut et clair) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026
-(passe 5 : console finale TerraVidhal UI et captures encadrées de l'accueil). Les 24 fichiers
-couvrent `accueil`, `chat`, `approvals`, `trace`, `dashboard` et `about` en `-1440-light.png`,
-`-1440-dark.png`, `-390-light.png` et `-390-dark.png`. La capture de la référence TVUI
-(`reference-tvui.png`, 1440 × 900) est conservée pour comparaison ; le site sombre par défaut
-affiche `#111113`, le ciel étoilé animé, le titre centré, la pilule dorée et les captures de la
-console encadrées. Les cadres de l'accueil utilisent des copies des captures réelles de la console
-dans `app/web/static/captures/`.
+par défaut et clair) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026 lors
+de la vérification finale de l'allure TerraVidhal UI. Les 24 fichiers couvrent `accueil`, `chat`,
+`approvals`, `trace`, `dashboard` et `about` en `-1440-light.png`, `-1440-dark.png`,
+`-390-light.png` et `-390-dark.png`. La capture de la référence TVUI (`reference-tvui.png`,
+1440 × 900) a été recapturée sur `https://terravidhalui.terravidhal.me` et conservée pour
+comparaison ; le site sombre par défaut affiche `#111113`, le ciel étoilé animé, le titre centré,
+la pilule dorée et les captures de la console encadrées. Les cadres de l'accueil utilisent des
+copies régénérées des captures réelles de la console dans `app/web/static/captures/` (dont les
+deux tuiles carrées 1000 × 1000).
 
 | Accueil public (sombre) | Accueil public (clair) |
 |---|---|
@@ -340,7 +341,7 @@ et `admin`.
 | `make eval` — 50 questions sur le corpus | **Hit@3 = 1,00**, **MRR = 0,833**, **refus hors corpus = 1,00**, 0 échec |
 | `make eval-cases` — `evals/cases.json`, 47 cas | routage **100 %** (34/34), rappel documentaire@5 **100 %** (24/24), refus **100 %** (10/10), injections bloquées **100 %** (13/13) |
 | `make lint` | `ruff` OK, `mypy --strict` OK (95 fichiers) |
-| `make test` | **121 tests passés + 1 E2E ignoré** sans `RUN_E2E=1` (réseau sortant bloqué) |
+| `make test` | **122 tests passés + 1 E2E ignoré** sans `RUN_E2E=1` (réseau sortant bloqué) |
 
 Le rapport complet est dans [`evals/RESULTATS.md`](evals/RESULTATS.md). Les chiffres prouvent la
 plomberie déterministe, le routage, le rappel documentaire, les refus et le blocage d'injections ;
@@ -443,7 +444,7 @@ app/worker.py     worker arq séparé (ingestion / réindexation, cron de réten
 corpus/           17 documents Markdown fictifs ; seed/ agences, employés, clients, tickets, paiements
 evals/            47 cas d'évaluation + rapport RESULTATS.md ; loadtests/ harnais Locust + résultats
 deploy/k8s/       manifests Kubernetes ; deploy/helm/guichet-ia/ chart Helm dev/prod
-tests/            121 tests pytest (PostgreSQL/Redis dédiés, réseau bloqué) + E2E Playwright
+tests/            122 tests pytest (PostgreSQL/Redis dédiés, réseau bloqué) + E2E Playwright
 docs/             DECISIONS.md (ADR-001 à ADR-027), ECHELLE.md, captures/
 Dockerfile, docker-compose.yml, .github/workflows/ci.yml, Makefile, .env.example
 ```
