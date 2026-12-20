@@ -1,35 +1,221 @@
 {% extends "base.html" %}
-{% block title %}Connexion{% endblock %}
+{% block title %}Accueil{% endblock %}
+{% block page_inner_class %}{% endblock %}
 {% block content %}
-<section class="login-layout" aria-labelledby="login-title">
-  <div class="login-intro">
-    <h1 id="login-title">Le guichet qui classe, source et fait valider les demandes.</h1>
-    <p>Les conseillers déposent une question ou une demande : le bon agent répond avec ses sources, et les actions sensibles attendent la validation d'un superviseur.</p>
-  </div>
-  <div class="login-panel">
-    <h2>Connexion</h2>
-    {% if error %}
-    <div class="alert alert-danger" role="alert">{{ error }}</div>
-    {% endif %}
-    <form id="login-form" method="post" action="/ui/login" class="stack-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="next" value="{{ next }}">
-      <div class="field">
-        <label for="email">Adresse e-mail professionnelle</label>
-        <input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" required>
+<div class="home">
+  <section class="hero pad" aria-labelledby="home-title">
+    <canvas class="bloom" id="hero-stars" aria-hidden="true"></canvas>
+    <h1 id="home-title">Chaque demande, le bon agent, la bonne source.</h1>
+    <p class="lead">
+      <b>Le guichet interne de PariDemo</b> classe chaque demande, choisit parmi cinq agents spécialisés, répond avec des sources vérifiables et fait valider toute action sensible par un superviseur.
+    </p>
+    <div class="cta">
+      <a class="btn foil" href="#comptes-demo">Essayer la démo</a>
+      <a class="btn ghost" href="#parcours">Comment ça marche</a>
+    </div>
+
+    <div class="plan" id="plan">
+      <a class="tile t1" href="#comptes-demo" aria-label="Guichet avec une réponse sourcée">
+        <span class="bar" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="tile-shot">
+          <img class="img-dark" src="/ui/static/captures/guichet-dark.png" alt="Guichet avec une réponse sourcée">
+          <img class="img-light" src="/ui/static/captures/guichet-light.png" alt="">
+        </span>
+        <span class="tag">Guichet <i>réponse sourcée</i></span>
+      </a>
+      <a class="tile t2" href="#comptes-demo" aria-label="File des approbations du superviseur">
+        <span class="bar" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="tile-shot">
+          <img class="img-dark" src="/ui/static/captures/approbations-dark.png" alt="File des approbations du superviseur">
+          <img class="img-light" src="/ui/static/captures/approbations-light.png" alt="">
+        </span>
+        <span class="tag">Approbations <i>validation humaine</i></span>
+      </a>
+      <a class="tile t3" href="#comptes-demo" aria-label="Tableau de bord de la console">
+        <span class="bar" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="tile-shot">
+          <img class="img-dark" src="/ui/static/captures/tableau-de-bord-dark.png" alt="Tableau de bord de la console">
+          <img class="img-light" src="/ui/static/captures/tableau-de-bord-light.png" alt="">
+        </span>
+        <span class="tag">Tableau de bord <i>registre</i></span>
+      </a>
+      <svg viewBox="0 0 1300 800" preserveAspectRatio="none" aria-hidden="true">
+        <path class="sq" id="squares" d="M0 0H800V800H0ZM800 0H1300V500H800ZM800 500H1300V800H800Z"/>
+      </svg>
+    </div>
+    <div class="legend">
+      <span>Captures réelles de la console en mode démo.</span>
+      <span>Guichet, approbations et tableau de bord.</span>
+    </div>
+  </section>
+
+  <section class="sec pad rule" id="parcours" aria-labelledby="journey-title">
+    <div class="intro">
+      <h2 id="journey-title">Une demande, <em>du guichet au superviseur.</em></h2>
+      <p>Cinq étapes simples, du premier message du conseiller jusqu'à la décision tracée d'un superviseur. Aucune action sensible ne part sans validation humaine.</p>
+    </div>
+    <div class="rows journey-rows">
+      <a class="row journey-row" href="#comptes-demo">
+        <h3>Le tri</h3>
+        <p>La demande est lue, les données personnelles masquées, puis classée dans l'une des six catégories. En cas de doute, le guichet pose une question au lieu d'agir.</p>
+        <span class="price">6 catégories<small>confiance mesurée</small></span>
+        <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="row journey-row" href="#comptes-demo">
+        <h3>Les 5 agents</h3>
+        <p>Information, réclamations, paiements et gains, comptes et identité, jeu responsable : chaque agent a son périmètre, ses sources et ses outils autorisés.</p>
+        <span class="price">5 agents<small>spécialisés</small></span>
+        <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="row journey-row" href="#comptes-demo">
+        <h3>La recherche dans 17 documents</h3>
+        <p>La réponse s'appuie sur 17 documents fictifs découpés en 169 morceaux, cherchés par sens et par mots-clés. Chaque citation est vérifiée avant l'envoi.</p>
+        <span class="price">17 documents<small>169 morceaux</small></span>
+        <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="row journey-row" href="#comptes-demo">
+        <h3>Les outils</h3>
+        <p>Neuf outils métier typés lisent les dossiers et agissent dans les limites de chaque rôle. Les remboursements, gestes commerciaux et déblocages restent bloqués en attente.</p>
+        <span class="price">9 outils<small>3 actions sensibles</small></span>
+        <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="row journey-row" href="#comptes-demo">
+        <h3>La validation humaine</h3>
+        <p>Une action sensible attend la décision d'un superviseur différent du demandeur (4 yeux). Elle s'exécute une seule fois, expire après 24 heures et reste tracée.</p>
+        <span class="price"><span class="gb">Validation humaine</span></span>
+        <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+
+    <div class="duo">
+      <div class="shot">
+        <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <img class="img-dark" src="/ui/static/captures/tableau-de-bord-dark.png" alt="Tableau de bord de la console avec les demandes par catégorie">
+        <img class="img-light" src="/ui/static/captures/tableau-de-bord-light.png" alt="Tableau de bord de la console avec les demandes par catégorie">
       </div>
-      <div class="field">
-        <label for="password">Mot de passe</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div>
+        <h3>Cinq agents, chacun son métier.</h3>
+        <p>Chaque demande part vers l'agent compétent : information documentaire, réclamations, paiements et gains, comptes et identité, jeu responsable. Le tableau de bord montre la répartition réelle.</p>
+        <ul class="facts">
+          <li>Agent information</li>
+          <li>Agent réclamations</li>
+          <li>Agent paiements et gains</li>
+          <li>Agent comptes et identité</li>
+          <li>Agent jeu responsable</li>
+          <li>Question de précision si le doute persiste</li>
+        </ul>
+        <div class="buy">
+          <a class="btn ghost sm" href="#comptes-demo">Ouvrir la démo</a>
+          <span class="muted-text">5 agents spécialisés</span>
+        </div>
       </div>
-      <button type="submit" class="btn solid block">Se connecter</button>
-    </form>
-    <p class="form-hint">Démonstration publique fictive : utilisez l'un des comptes ci-dessous. <a href="/a-propos">À propos du projet</a>.</p>
-    <p id="login-status" class="sr-only" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="duo flip">
+      <div class="shot">
+        <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <img class="img-dark" src="/ui/static/captures/guichet-dark.png" alt="Réponse du guichet avec ses sources numérotées">
+        <img class="img-light" src="/ui/static/captures/guichet-light.png" alt="Réponse du guichet avec ses sources numérotées">
+      </div>
+      <div>
+        <h3>Des réponses avec leurs sources.</h3>
+        <p>Le guichet cite les documents utilisés, affiche l'extrait et le numéro de section. Quand la réponse n'est pas dans les 17 documents, il refuse au lieu d'inventer.</p>
+        <ul class="facts">
+          <li>17 documents fictifs</li>
+          <li>169 morceaux indexés</li>
+          <li>Recherche par sens et mots-clés</li>
+          <li>Citations vérifiées</li>
+          <li>Refus hors corpus</li>
+          <li>Hit@3 1,00 sur 50 questions</li>
+        </ul>
+        <div class="buy">
+          <a class="btn ghost sm" href="#comptes-demo">Poser une question</a>
+          <span class="muted-text">Réponses sourcées</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="duo">
+      <div class="shot">
+        <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <img class="img-dark" src="/ui/static/captures/approbations-dark.png" alt="File des approbations vue par un superviseur">
+        <img class="img-light" src="/ui/static/captures/approbations-light.png" alt="File des approbations vue par un superviseur">
+      </div>
+      <div>
+        <h3>L'IA propose, le superviseur décide.</h3>
+        <p>Remboursements, gestes commerciaux et déblocages ne s'exécutent jamais seuls. La proposition attend un superviseur différent du demandeur, avec l'empreinte des arguments et une expiration de 24 heures.</p>
+        <ul class="facts">
+          <li>Validation à 4 yeux</li>
+          <li>Approbateur différent du demandeur</li>
+          <li>Double validation au-delà de 750 000 FCFA</li>
+          <li>Exécution unique et idempotente</li>
+          <li>Expiration après 24 heures</li>
+          <li>Décision tracée dans l'audit</li>
+        </ul>
+        <div class="buy">
+          <a class="btn ghost sm" href="#comptes-demo">Voir la file d'approbations</a>
+          <span class="gb">Validation humaine</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="duo flip">
+      <div class="shot">
+        <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <img class="img-dark" src="/ui/static/captures/trace-dark.png" alt="Trace d'une demande avec ses étapes horodatées">
+        <img class="img-light" src="/ui/static/captures/trace-light.png" alt="Trace d'une demande avec ses étapes horodatées">
+      </div>
+      <div>
+        <h3>Sécurité et journal d'audit, sans angle mort.</h3>
+        <p>Les données personnelles sont masquées avant le modèle, les tentatives de contournement bloquées et chaque étape inscrite dans un journal d'audit chaîné SHA-256, partitionné par mois.</p>
+        <ul class="facts">
+          <li>Données personnelles masquées avant le prompt</li>
+          <li>Injections françaises et anglaises bloquées</li>
+          <li>Journal d'audit chaîné SHA-256</li>
+          <li>Rétention de 5 ans par partitions</li>
+          <li>Mots de passe Argon2id, jetons courts</li>
+          <li>121 tests, réseau sortant bloqué</li>
+        </ul>
+        <div class="buy">
+          <a class="btn ghost sm" href="/a-propos">Voir le projet</a>
+          <span class="muted-text">Sécurité et audit</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec pad rule" id="comptes-demo" aria-labelledby="demo-title">
+    <div class="demo-grid">
+      <div class="demo-intro">
+        <h2 id="demo-title">Essayez la démo <em>avec un compte public.</em></h2>
+        <p>Cette vitrine est publique et fictive : trois comptes de démonstration couvrent les rôles de conseiller, superviseur et administrateur. Les mots de passe affichés servent uniquement à cette démonstration.</p>
+        <p><a class="btn ghost sm" href="/a-propos">À propos du projet</a></p>
+      </div>
+      <div class="login-panel">
+        <h2>Connexion</h2>
+        {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
+        <form id="login-form" method="post" action="/ui/login" class="stack-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="{{ next }}">
+          <div class="field">
+            <label for="email">Adresse e-mail professionnelle</label>
+            <input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="password">Mot de passe</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn solid block">Se connecter</button>
+        </form>
+        <p id="login-status" class="sr-only" role="status" aria-live="polite"></p>
+        <p class="form-hint">Démonstration publique fictive : utilisez l'un des comptes ci-dessous.</p>
+      </div>
+    </div>
     {% if demo_accounts %}
     <section class="demo-accounts" aria-labelledby="demo-accounts-title">
-      <div class="rule"></div>
-      <h2 id="demo-accounts-title">Comptes de démonstration</h2>
+      <h3 id="demo-accounts-title">Comptes de démonstration</h3>
       <p class="muted-text">Un compte par rôle ; mots de passe de démonstration affichés uniquement pour cette vitrine fictive.</p>
       <ul class="rows demo-rows">
         {% for account in demo_accounts %}
@@ -45,6 +231,6 @@
       </ul>
     </section>
     {% endif %}
-  </div>
-</section>
+  </section>
+</div>
 {% endblock %}

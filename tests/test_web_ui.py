@@ -128,6 +128,9 @@ async def test_console_login_cookies_dashboard_and_logout(
     assert "data-theme-toggle" in login_page.text
     assert "use-demo-account" in login_page.text
     assert login_page.text.count("Utiliser</button>") == 3
+    assert 'data-theme="dark"' in login_page.text
+    assert re.search(r"/ui/static/app\.css\?v=[0-9a-f]{10}", login_page.text)
+    assert re.search(r"/ui/static/app\.js\?v=[0-9a-f]{10}", login_page.text)
 
     missing_csrf = await client.post(
         "/ui/login",

@@ -164,7 +164,14 @@ def e2e_base_url(test_settings: Settings) -> Iterator[str]:
 
 def _screenshot(page: Page, name: str) -> None:
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
-    page.evaluate("() => window.scrollTo(0, 0)")
+    page.evaluate(
+        """() => {
+          const root = document.documentElement;
+          root.dataset.theme = "light";
+          root.classList.remove("isdark");
+          window.scrollTo(0, 0);
+        }"""
+    )
     page.add_style_tag(content=".chat-composer { position: static !important; }")
     page.screenshot(path=str(CAPTURES_DIR / name), full_page=True)
 
@@ -202,15 +209,19 @@ def test_web_console_playwright_flow_and_captures(
             )
             login_page = anonymous_context.new_page()
             login_page.goto(f"{e2e_base_url}/ui/login")
-            expect(login_page.get_by_role("heading", name="Connexion")).to_be_visible()
+            expect(
+                login_page.get_by_role(
+                    "heading", name="Chaque demande, le bon agent, la bonne source."
+                )
+            ).to_be_visible()
             expect(login_page.get_by_text("Mode démo").first).to_be_visible()
             login_page.keyboard.press("Tab")
             expect(login_page.locator(".skip-link")).to_be_focused()
             login_page.locator("h1").click()
-            _screenshot(login_page, "login-1440-light.png")
+            _screenshot(login_page, "accueil-1440-light.png")
             login_page.set_viewport_size({"width": 390, "height": 844})
             _assert_no_horizontal_overflow(login_page)
-            _screenshot(login_page, "login-390-light.png")
+            _screenshot(login_page, "accueil-390-light.png")
             login_page.set_viewport_size({"width": 1440, "height": 900})
             login_page.goto(f"{e2e_base_url}/a-propos")
             expect(
@@ -360,8 +371,8 @@ def test_web_console_playwright_flow_and_captures(
             browser.close()
 
     expected_captures = {
-        "login-1440-light.png",
-        "login-390-light.png",
+        "accueil-1440-light.png",
+        "accueil-390-light.png",
         "dashboard-1440-light.png",
         "dashboard-390-light.png",
         "chat-1440-light.png",

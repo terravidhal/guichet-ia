@@ -328,14 +328,239 @@
           /* Theme still applies for this page when storage is unavailable. */
         }
       }
+      window.dispatchEvent(new Event("tvui-theme"));
     }
 
     apply(root.dataset.theme === "dark" ? "dark" : "light", false);
     for (const button of buttons) {
       button.addEventListener("click", () => {
-        apply(root.dataset.theme === "dark" ? "light" : "dark", true);
+        const next = root.dataset.theme === "dark" ? "light" : "dark";
+        const reduce = Boolean(
+          window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        );
+        if (reduce || document.hidden || typeof document.startViewTransition !== "function") {
+          apply(next, true);
+          return;
+        }
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        root.style.setProperty("--tx", `${x}px`);
+        root.style.setProperty("--ty", `${y}px`);
+        root.style.setProperty(
+          "--tr",
+          `${Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))}px`
+        );
+        root.classList.add("theme-anim");
+        const transition = document.startViewTransition(() => apply(next, true));
+        if (transition && transition.finished && typeof transition.finished.finally === "function") {
+          transition.finished.catch(() => {}).finally(() => root.classList.remove("theme-anim"));
+        } else {
+          root.classList.remove("theme-anim");
+        }
       });
     }
+  }
+
+  function initHeroStars() {
+    const canvas = document.getElementById("hero-stars");
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const host = canvas.parentElement;
+    if (!host) return;
+
+    function probe(name) {
+      const element = document.createElement("i");
+      element.style.cssText = `position:absolute;width:0;height:0;color:var(--${name})`;
+      host.appendChild(element);
+      return element;
+    }
+    const goldProbe = probe("gold");
+    const mutedProbe = probe("muted");
+    const rgb = (color) => {
+      const parts = String(color || "").match(/[\d.]+/g) || ["0", "0", "0"];
+      return parts.slice(0, 3).join(",");
+    };
+    const DX = -Math.cos(0.62);
+    const DY = Math.sin(0.62);
+    const reduced = window.matchMedia
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let active = true;
+    let last = 0;
+    let nextShot = 0;
+    let frame = 0;
+    let stars = [];
+    let shots = [];
+
+    function size() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      stars = Array.from({ length: Math.round((width * height) / 7000) }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: Math.random() * 0.9 + 0.35,
+        p: Math.random() * 6.28,
+        g: Math.random() < 0.22,
+      }));
+    }
+
+    function spawn() {
+      shots.push({
+        x: width * (0.25 + Math.random() * 1.05),
+        y: -30 - Math.random() * height * 0.2,
+        v: 0.6 + Math.random() * 0.35,
+        len: 130 + Math.random() * 110,
+        w: 1.8,
+      });
+    }
+
+    function draw(now) {
+      const still = Boolean(reduced.matches);
+      const delta = Math.min(40, now - (last || now));
+      last = now;
+      const gold = rgb(getComputedStyle(goldProbe).color);
+      const muted = rgb(getComputedStyle(mutedProbe).color);
+      const core = document.documentElement.classList.contains("isdark")
+        ? "255,247,220"
+        : gold;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      for (const star of stars) {
+        const alpha = star.g
+          ? still
+            ? 0.7
+            : 0.3 + 0.6 * Math.sin(now * 0.0011 + star.p) ** 2
+          : 0.35;
+        ctx.fillStyle = `rgba(${star.g ? gold : muted},${alpha})`;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.r, 0, 6.2832);
+        ctx.fill();
+      }
+      if (!still) {
+        if (!nextShot) {
+          for (let k = 0; k < 4; k += 1) {
+            spawn();
+            const shot = shots[shots.length - 1];
+            const distance = Math.random() * height * 0.9;
+            shot.x += DX * distance;
+            shot.y += DY * distance;
+          }
+        }
+        if (now > nextShot) {
+          spawn();
+          nextShot = now + 300 + Math.random() * 650;
+        }
+        ctx.lineCap = "round";
+        for (const shot of shots) {
+          shot.x += DX * shot.v * delta;
+          shot.y += DY * shot.v * delta;
+          const tailX = shot.x - DX * shot.len;
+          const tailY = shot.y - DY * shot.len;
+          const gradient = ctx.createLinearGradient(tailX, tailY, shot.x, shot.y);
+          gradient.addColorStop(0, `rgba(${gold},0)`);
+          gradient.addColorStop(0.75, `rgba(${gold},.4)`);
+          gradient.addColorStop(1, `rgba(${gold},.95)`);
+          ctx.strokeStyle = gradient;
+          ctx.lineWidth = shot.w;
+          ctx.beginPath();
+          ctx.moveTo(tailX, tailY);
+          ctx.lineTo(shot.x, shot.y);
+          ctx.stroke();
+          const radius = shot.w * 4;
+          const glow = ctx.createRadialGradient(shot.x, shot.y, 0, shot.x, shot.y, radius);
+          glow.addColorStop(0, `rgba(${core},1)`);
+          glow.addColorStop(0.25, `rgba(${gold},.8)`);
+          glow.addColorStop(1, `rgba(${gold},0)`);
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(shot.x, shot.y, radius, 0, 6.2832);
+          ctx.fill();
+        }
+        shots = shots.filter((shot) => shot.x > -shot.len - 40 && shot.y < height + shot.len + 40);
+      }
+      if (active && !still) frame = window.requestAnimationFrame(draw);
+    }
+
+    function redraw() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(draw);
+    }
+
+    size();
+    const resizeObserver = new ResizeObserver(() => {
+      size();
+      redraw();
+    });
+    resizeObserver.observe(canvas);
+    const intersectionObserver = new IntersectionObserver((entries) => {
+      const visible = entries[0].isIntersecting;
+      if (visible && !active) {
+        active = true;
+        last = 0;
+        redraw();
+      }
+      active = visible;
+    });
+    intersectionObserver.observe(host);
+    const onTheme = () => window.setTimeout(redraw, 50);
+    window.addEventListener("tvui-theme", onTheme);
+    if (typeof reduced.addEventListener === "function") {
+      reduced.addEventListener("change", redraw);
+    }
+    redraw();
+    window.addEventListener("pagehide", () => {
+      window.cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      intersectionObserver.disconnect();
+      window.removeEventListener("tvui-theme", onTheme);
+      if (typeof reduced.removeEventListener === "function") {
+        reduced.removeEventListener("change", redraw);
+      }
+      goldProbe.remove();
+      mutedProbe.remove();
+    }, { once: true });
+  }
+
+  function initPlanReveal() {
+    const plan = document.getElementById("plan");
+    if (!plan || !Element.prototype.animate) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ease = "cubic-bezier(.2,.8,.2,1)";
+    const squares = document.getElementById("squares");
+    if (squares && typeof squares.getTotalLength === "function") {
+      const length = squares.getTotalLength();
+      squares.animate(
+        [
+          { strokeDasharray: `${length} ${length}`, strokeDashoffset: length },
+          { strokeDasharray: `${length} ${length}`, strokeDashoffset: 0 },
+        ],
+        { duration: 1600, easing: ease }
+      );
+    }
+    const tiles = Array.from(plan.querySelectorAll(".tile"));
+    tiles.forEach((tile, index) => {
+      tile.animate(
+        [
+          { opacity: 0, clipPath: "inset(0 0 100% 0 round 10px)" },
+          { opacity: 1, clipPath: "inset(0 0 0 0 round 10px)" },
+        ],
+        { duration: 900, delay: 250 + index * 170, easing: ease, fill: "backwards" }
+      );
+      for (const img of tile.querySelectorAll("img")) {
+        img.animate(
+          [{ transform: "scale(1.12)" }, { transform: "scale(1)" }],
+          { duration: 1400, delay: 250 + index * 170, easing: ease, fill: "backwards" }
+        );
+      }
+    });
   }
 
   function initDemoAccounts() {
@@ -497,6 +722,8 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
+    initHeroStars();
+    initPlanReveal();
     initDemoAccounts();
     initChat();
   });

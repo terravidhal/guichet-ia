@@ -1310,3 +1310,74 @@
 - **Évaluations** : `make eval` mesure la plomberie déterministe en mode démo (aucun appel LLM) ;
   le MRR varie légèrement selon l'état de la base de développement (0,833 mesuré ici).
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+
+## 20 décembre 2026 — Étape style 4 : accueil public, sombre par défaut, cache des fichiers statiques
+
+### Fait
+
+- **Cache des fichiers statiques** (`app/web/routes.py`) : `_asset_version()` calcule une empreinte
+  SHA-256 courte (10 caractères) de `app.css` et `app.js` au démarrage ; `STATIC_ASSETS` expose
+  `/ui/static/app.css?v=...` et `/ui/static/app.js?v=...` dans les gabarits Jinja. Le test
+  `tests/test_web_ui.py` vérifie la présence des deux URL versionnées et le thème sombre par défaut.
+- **Sombre par défaut et en-tête TVUI** (`app/web/templates/base.html`, `app/web/static/app.js`,
+  `app/web/static/app.css`) : `data-theme="dark"` et script avant peinture avec conservation du
+  choix dans `guichet-theme` ; bouton de thème copié de `theme-button.tsx` (révélation circulaire
+  via `document.startViewTransition`, ignorée avec `prefers-reduced-motion`) ; marque spirale,
+  liens, pilule dorée `--foil` « Approbations » avec compteur des demandes en attente pour les
+  superviseurs (comptage ajouté au contexte des pages authentifiées), boîte utilisateur allégée
+  sur mobile, pied de page TVUI à colonnes et filet `.rule` avec « + ».
+- **Accueil public** (`app/web/templates/login.html`, route `/ui/login` existante ; `/` redirige
+  toujours vers `/ui/`) : grand titre Cal Sans centré « Chaque demande, le bon agent, la bonne
+  source. », ciel étoilé canvas et étoiles filantes dorées copiés de `hero-motion.tsx`
+  (`initHeroStars`), sous-titre avec mots forts en blanc, boutons « Essayer la démo » (feuille
+  `--foil`) et « Comment ça marche », composition de captures encadrées en grille de nombre d'or
+  avec barres de fenêtre à trois points, section « Une demande, du guichet au superviseur » en
+  lignes avec flèches (6 catégories, 5 agents, 17 documents / 169 morceaux, 9 outils dont
+  3 actions sensibles, validation humaine), quatre blocs alternés texte + capture encadrée
+  (5 agents spécialisés, réponses avec sources, l'IA propose et le superviseur décide avec badge
+  or, sécurité et journal d'audit), comptes de démonstration en lignes avec « Utiliser » et
+  formulaire de connexion dans la section des comptes de démo. Le formulaire garde les noms de
+  champs et identifiants existants (`email`, `password`, `csrf_token`, `next`, `login-form`,
+  `use-demo-account`, `login-status`).
+- **Mouvement et accessibilité** : animations douces `ease-out`, `initPlanReveal` désactivé et
+  étoiles fixes avec `prefers-reduced-motion`, contenu visible sans JavaScript, contrastes des
+  jetons TVUI ≥ 4,5:1 dans les deux thèmes, aucun `innerHTML` ajouté dans `app.js`.
+- **Captures** : 24 fichiers régénérés dans `docs/captures/` (`accueil`, `chat`, `approvals`,
+  `trace`, `dashboard`, `about` × `-1440-dark`, `-1440-light`, `-390-dark`, `-390-light`), anciens
+  fichiers supprimés (dont les 4 `login`), plus `reference-tvui.png` capturé sur
+  `https://terravidhalui.terravidhal.me` en 1440 × 900. Les copies des captures de la console
+  utilisées dans les cadres de l'accueil sont dans `app/web/static/captures/`. Chaque capture a été
+  contrôlée (aucun débordement horizontal à 390 px, en-tête superviseur corrigé pour éviter la
+  superposition, badge doré du pied de page aligné, images clair/sombre de l'accueil corrigées).
+  Comparaison visuelle avec la référence : même allure sombre, ciel étoilé, titre centré, pilule
+  dorée et captures encadrées.
+- **Tests et documentation** : `tests/test_web_ui.py` complété (thème sombre et URL versionnées) ;
+  `tests/e2e/test_ui_playwright.py` mis à jour (titre de l'accueil, captures `accueil-*`, thème
+  clair forcé avant capture) ; `README.md`, `BILAN-GUICHET.md` et ce suivi mis à jour.
+
+### Vérifications effectuées
+
+- `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
+- `timeout 60 node --check app/web/static/app.js` → syntaxe valide, aucun `innerHTML` ajouté.
+- `timeout 600 .venv/bin/pytest -q` → suite complète verte (121 passés + 1 E2E ignoré sans
+  `RUN_E2E=1`).
+- Captures : 25 PNG présents dans `docs/captures/` (24 captures de l'accueil et de la console en
+  clair/sombre, 1440 et 390, plus `reference-tvui.png`), largeurs vérifiées, `scrollWidth` égal au
+  viewport à 390 px, inspection visuelle de chaque capture.
+- `.env.dev` n'a jamais été affiché, modifié ni commité ; aucun secret dans le code ou les
+  captures.
+
+### Limites, raccourcis et points à connaître
+
+- **Cadres de l'accueil** : les images utilisées dans la grille et les quatre blocs alternés sont
+  des copies statiques des captures de la console en mode démo (`app/web/static/captures/`), à
+  régénérer si la console change visuellement. La capture `reference-tvui.png` est une capture
+  externe de 1440 × 900 du 20 décembre 2026.
+- **Route d'accueil** : l'accueil public est servi sur `/ui/login` (route de connexion publique
+  existante) plutôt qu'ajouté à `/` ; `/` continue de rediriger vers `/ui/` et `/ui/` anonyme vers
+  `/ui/login`, ce qui conserve les tests et les parcours existants.
+- **Thème et JavaScript** : sans JavaScript, le contenu reste visible et le thème sombre par
+  défaut s'applique, mais le bouton de thème et les étoiles animées ne fonctionnent pas.
+- **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

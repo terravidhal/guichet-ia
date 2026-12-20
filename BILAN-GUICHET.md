@@ -1,5 +1,57 @@
 # Bilan — Guichet IA (PariDemo fictif)
 
+## Passe 4 (20/12) : accueil public, sombre par défaut et cache des fichiers statiques
+
+- **Cache des fichiers statiques** : `app/web/routes.py` calcule au démarrage une empreinte courte
+  SHA-256 de `app.css` et `app.js` (`STATIC_ASSETS`) et les pages chargent
+  `/ui/static/app.css?v=<10 caractères>` et `/ui/static/app.js?v=<10 caractères>`. Une mise à jour
+  de feuille de style ou de script est donc rechargée par le navigateur sans attendre 4 heures.
+- **Sombre par défaut** : `<html data-theme="dark" class="isdark">` et un script avant peinture qui
+  lit le choix gardé dans `localStorage` (`guichet-theme`) ; sans choix enregistré, le thème sombre
+  s'applique sur l'accueil comme sur toute la console, le bouton de thème permet le clair.
+- **En-tête et pied TerraVidhal UI** : marque spirale à gauche, liens, bouton de thème copié de
+  `theme-button.tsx` (révélation circulaire, ignorée si `prefers-reduced-motion`), pilule dorée
+  `--foil` « Approbations » avec compteur des demandes en attente pour les superviseurs, et pied
+  de page à colonnes avec filets `.rule` et « + ».
+- **Accueil public complet** à `/ui/login` (la route de connexion existante devient l'accueil ;
+  `/` continue de rediriger vers `/ui/`, les tests existants restent valides) : grand titre Cal Sans
+  centré sur un ciel étoilé animé en canvas (étoiles dorées et étoiles filantes, copié de
+  `hero-motion.tsx`), sous-titre avec mots forts en blanc, bouton principal pilule dorée
+  « Essayer la démo », bouton contour « Comment ça marche », composition de captures encadrées de
+  la vraie console (guichet sourcé, approbations, tableau de bord) en grille de nombre d'or,
+  section « Une demande, du guichet au superviseur » en lignes avec flèches (6 catégories, 5 agents,
+  17 documents / 169 morceaux, 9 outils dont 3 actions sensibles, validation humaine), quatre blocs
+  alternés texte + capture encadrée façon fenêtre de navigateur à trois points (5 agents
+  spécialisés, réponses avec sources, l'IA propose et le superviseur décide avec badge or
+  « Validation humaine », sécurité et journal d'audit), comptes de démonstration en lignes avec
+  « Utiliser » et formulaire de connexion, puis pied TVUI. Les chiffres viennent du `README.md`
+  et du présent bilan.
+- **Mouvement et robustesse** : animations douces `ease-out`, aucune animation (et étoiles fixes)
+  avec `prefers-reduced-motion`, contenu visible sans JavaScript (les animations ne masquent que
+  temporairement les tuiles après chargement), focus visible, contrastes ≥ 4,5:1 dans les deux
+  thèmes, mobile 390 px sans débordement (titres entiers, captures empilées).
+- **Captures** : 24 fichiers dans `docs/captures/` (anciennes supprimées, y compris les 4 `login`)
+  pour `accueil`, `chat`, `approvals`, `trace`, `dashboard` et `about` en `-1440-dark`,
+  `-1440-light`, `-390-dark`, `-390-light`, plus `reference-tvui.png` (référence
+  `https://terravidhalui.terravidhal.me`, 1440 × 900). Les images des cadres de l'accueil sont des
+  copies des captures réelles de la console dans `app/web/static/captures/`
+  (`guichet`, `approbations`, `tableau-de-bord`, `trace`, versions sombre et claire).
+  Comparaison visuelle faite avec la référence : même allure sombre `#111113`, ciel étoilé, titre
+  centré, pilule dorée et captures encadrées ; inspection de chaque capture et corrections
+  (superposition de l'en-tête superviseur, alignement du badge de pied de page, images clair/sombre
+  de l'accueil).
+- **Tests** : `tests/test_web_ui.py` vérifie en plus le thème sombre par défaut et les URL
+  versionnées de `app.css`/`app.js` ; le test E2E Playwright attend le titre de l'accueil et capture
+  `accueil-*`.
+- **Vérifications** : `ruff` OK, `mypy --strict` OK (95 fichiers), `pytest` 121 passés + 1 E2E
+  ignoré sans `RUN_E2E=1`, `node --check` OK, captures régénérées en mode démo local (uvicorn sur
+  `127.0.0.1`, port libre au-dessus de 8100, conteneurs de dev existants).
+- **Limites et raccourcis** : les cadres de l'accueil utilisent pour l'instant des copies statiques
+  des captures de la console en mode démo (à régénérer si l'interface de la console change) ; la
+  capture de référence est une capture d'écran externe de 1440 × 900, sans lien avec le dépôt ;
+  aucune modification du mode live, de la base ou des noms de champs de formulaire ; aucun push ni
+  déploiement (commit local uniquement).
+
 ## Passe 3 (20/12) : interface TerraVidhal UI
 
 - **Ce qui a changé** : les huit pages de la console (base, connexion, guichet, approbations,

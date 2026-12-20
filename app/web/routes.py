@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Res
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.approvals import (
@@ -86,6 +86,24 @@ TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
+
+def _asset_version(filename: str) -> str:
+    """Short content hash so a browser always reloads a changed CSS or JS file."""
+    try:
+        return hashlib.sha256((STATIC_DIR / filename).read_bytes()).hexdigest()[:10]
+    except OSError:
+        return "0"
+
+
+STATIC_ASSETS: dict[str, str] = {
+    "app.css": f"/ui/static/app.css?v={_asset_version('app.css')}",
+    "app.js": f"/ui/static/app.js?v={_asset_version('app.js')}",
+}
+templates.env.globals.update(
+    static_css_url=STATIC_ASSETS["app.css"],
+    static_js_url=STATIC_ASSETS["app.js"],
+)
+
 def pretty_json(value: Any) -> Markup:
     rendered = json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, default=str)
     return Markup(html.escape(rendered))  # noqa: S704
@@ -152,7 +170,21 @@ def _base_context(
         "can_supervise": employee is not None
         and Scope.SUPERVISEUR in employee.scopes,
         "can_admin": employee is not None and Scope.ADMIN in employee.scopes,
+        "pending_approvals": 0,
     }
+
+
+async def _pending_approval_count(
+    session: AsyncSession, employee: AuthenticatedEmployee | None
+) -> int:
+    if employee is None or Scope.SUPERVISEUR not in employee.scopes:
+        return 0
+    count = await session.scalar(
+        select(func.count())
+        .select_from(ApprovalRequest)
+        .where(ApprovalRequest.status == "pending")
+    )
+    return int(count or 0)
 
 
 def _render(
@@ -371,6 +403,7 @@ async def dashboard_page(
             "days": days,
             "day_options": (7, 30, 90, 365),
             "notice_text": DASHBOARD_NOTICES.get(notice or ""),
+            "pending_approvals": await _pending_approval_count(session, employee),
         }
     )
     return _render(
@@ -394,6 +427,7 @@ async def chat_page(
         return _login_redirect(request)
     csrf_token, new_csrf = csrf_token_for_request(request)
     context = _base_context(request, settings, employee, csrf_token)
+    context["pending_approvals"] = await _pending_approval_count(session, employee)
     return _render(
         request,
         "chat.html",
@@ -507,6 +541,7 @@ async def approvals_page(
             "can_decide_own": employee.id,
             "notice_text": APPROVAL_NOTICES.get(notice or ""),
             "error_text": APPROVAL_ERRORS.get(error or ""),
+            "pending_approvals": len(pending),
         }
     )
     return _render(
@@ -715,6 +750,7 @@ async def trace_page(
                 if trace.approval is not None
                 else None
             ),
+            "pending_approvals": await _pending_approval_count(session, employee),
         }
     )
     return _render(
@@ -791,6 +827,7 @@ async def document_page(
             "document_html": render_markdown(corpus_file.body),
             "effective_date": document.effective_date,
             "tags": document.tags,
+            "pending_approvals": await _pending_approval_count(session, employee),
         }
     )
     return _render(

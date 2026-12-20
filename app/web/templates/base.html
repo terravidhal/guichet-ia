@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr" data-theme="light">
+<html lang="fr" data-theme="dark" class="isdark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark light">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}Console interne{% endblock %} · Guichet IA</title>
   <script>
@@ -11,7 +11,7 @@
       var theme = null;
       try { theme = localStorage.getItem("guichet-theme"); } catch (error) {}
       if (theme !== "light" && theme !== "dark") {
-        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        theme = "dark";
       }
       var root = document.documentElement;
       root.dataset.theme = theme;
@@ -19,7 +19,7 @@
     })();
   </script>
   <link rel="preload" href="/ui/static/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/ui/static/app.css">
+  <link rel="stylesheet" href="{{ static_css_url }}">
   {% block head_extra %}{% endblock %}
 </head>
 <body data-can-supervise="{{ 'true' if can_supervise else 'false' }}">
@@ -35,8 +35,8 @@
   <header class="nav">
     <div class="frame pad in">
       <a class="brand" href="{{ '/ui/' if employee else '/ui/login' }}" aria-label="Guichet IA, accueil">
-        <svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="20" height="12" rx="2.5"/><path d="M5 7h12"/></svg>
-        Guichet IA
+        <svg viewBox="-2 -2 38 25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M21 21A21 21 0 0 1 0 0M21 21a13 13 0 0 0 13-13M34 8A8 8 0 0 0 26 0M26 0a5 5 0 0 0-5 5M21 5a3 3 0 0 0 3 3"/></svg>
+        <span class="brand-name">Guichet IA</span>
       </a>
       {% if employee %}
       <nav class="links" aria-label="Navigation principale">
@@ -49,40 +49,86 @@
       </nav>
       {% else %}
       <nav class="links" aria-label="Navigation publique">
+        <a href="/ui/login"{% if current_path == '/ui/login' %} aria-current="page"{% endif %}>Accueil</a>
+        <a href="/ui/login#parcours">Comment ça marche</a>
         <a href="/a-propos"{% if current_path == '/a-propos' %} aria-current="page"{% endif %}>À propos</a>
       </nav>
       {% endif %}
       <span class="sp"></span>
-      <button type="button" class="ib tt" data-theme-toggle aria-label="Changer de thème" title="Changer de thème">
-        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
-        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
+      <button type="button" class="ib tt" data-theme-toggle aria-label="Passer au thème clair" title="Passer au thème clair">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5"/>
+          <path d="M12 3.5v17"/>
+          <path d="M12 6.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/>
+        </svg>
       </button>
       {% if employee %}
+        {% if can_supervise %}
+        <a class="btn foil sm nav-approvals" href="/ui/approvals">Approbations <span class="nav-count">{{ pending_approvals }}</span></a>
+        {% endif %}
       <div class="user-box">
         <span class="user-name">{{ employee.full_name }}</span>
         <span class="user-role">{{ employee.role }}</span>
         <form method="post" action="/ui/logout" class="logout-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn ghost sm">Se déconnecter</button>
+          <button type="submit" class="btn ghost sm"><span class="label-full">Se déconnecter</span><span class="label-short">Quitter</span></button>
         </form>
       </div>
+      {% else %}
+      <a class="btn foil sm" href="/ui/login#comptes-demo">Essayer la démo</a>
       {% endif %}
     </div>
   </header>
   <main id="contenu" class="frame page" tabindex="-1">
-    <div class="pad page-inner">
+    <div class="{% block page_inner_class %}pad page-inner{% endblock %}">
       {% block content %}{% endblock %}
     </div>
   </main>
   <footer class="site-footer">
     <div class="frame pad rule">
-      <div class="foot-in">
-        <span class="foot-brand">Guichet IA</span>
-        <p>Démonstration interne fictive. PariDemo, ses agences, clients et règles sont inventés.</p>
-        <a href="/a-propos">À propos</a>
+      <div class="cols">
+        <div>
+          <a class="brand" href="{{ '/ui/' if employee else '/ui/login' }}">
+            <svg viewBox="-2 -2 38 25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M21 21A21 21 0 0 1 0 0M21 21a13 13 0 0 0 13-13M34 8A8 8 0 0 0 26 0M26 0a5 5 0 0 0-5 5M21 5a3 3 0 0 0 3 3"/></svg>
+            Guichet IA
+          </a>
+          <p class="foot-desc">Le guichet interne fictif de PariDemo : une demande, le bon agent, des sources vérifiées.</p>
+          <span class="golden">
+            <svg viewBox="-2 -2 38 25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M21 21A21 21 0 0 1 0 0M21 21a13 13 0 0 0 13-13M34 8A8 8 0 0 0 26 0M26 0a5 5 0 0 0-5 5M21 5a3 3 0 0 0 3 3"/></svg>
+            PariDemo, ses agences, clients et règles sont inventés.
+          </span>
+        </div>
+        <div>
+          <h4>Console</h4>
+          <ul>
+            <li><a href="/ui/chat">Guichet</a></li>
+            <li><a href="/ui/">Tableau de bord</a></li>
+            <li><a href="/ui/approvals">Approbations</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Projet</h4>
+          <ul>
+            <li><a href="/a-propos">À propos</a></li>
+            <li><a href="https://github.com/terravidhal/guichet-ia" target="_blank" rel="noopener noreferrer">Dépôt GitHub</a></li>
+            <li><a href="/docs">Documentation API</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Démo</h4>
+          <ul>
+            <li><a href="/ui/login">Connexion</a></li>
+            <li><a href="/ui/login#comptes-demo">Comptes de démonstration</a></li>
+            <li><a href="/ui/login#parcours">Comment ça marche</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="base">
+        <span>© 2026 Guichet IA. Démonstration interne fictive, aucun jeu d'argent réel.</span>
+        <span>Montants en FCFA · heure locale.</span>
       </div>
     </div>
   </footer>
-  <script src="/ui/static/app.js" defer></script>
+  <script src="{{ static_js_url }}" defer></script>
 </body>
 </html>

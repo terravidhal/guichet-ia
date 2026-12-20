@@ -14,32 +14,41 @@ Sans clé LLM, l'application bascule automatiquement en **mode demo déterminist
 Suivi détaillé des jalons : [`SUIVI.md`](SUIVI.md) · Bilan de l'étape : [`BILAN-GUICHET.md`](BILAN-GUICHET.md) ·
 Décisions d'architecture (ADR) : [`docs/DECISIONS.md`](docs/DECISIONS.md) · Tenue en charge : [`docs/ECHELLE.md`](docs/ECHELLE.md).
 
-## Captures de la console interne
+## Captures de l'accueil et de la console
 
-Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thèmes clair et
-sombre) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026 (passe 3, interface
-TerraVidhal UI). Les 24 fichiers couvrent `login`, `chat`, `approvals`, `trace`, `dashboard` et
-`about` en `-1440-light.png`, `-1440-dark.png`, `-390-light.png` et `-390-dark.png`.
+Captures réelles générées avec Playwright en mode démo (1440 × 900 et 390 × 844, thèmes sombre
+par défaut et clair) dans [`docs/captures/`](docs/captures/), régénérées le 20 décembre 2026
+(passe 4 : accueil public TerraVidhal UI, ciel étoilé et captures encadrées). Les 24 fichiers
+couvrent `accueil`, `chat`, `approvals`, `trace`, `dashboard` et `about` en `-1440-light.png`,
+`-1440-dark.png`, `-390-light.png` et `-390-dark.png`. La capture de la référence TVUI
+(`reference-tvui.png`, 1440 × 900) est conservée pour comparaison ; le site sombre par défaut
+affiche `#111113`, le ciel étoilé animé, le titre centré, la pilule dorée et les captures de la
+console encadrées. Les cadres de l'accueil utilisent des copies des captures réelles de la console
+dans `app/web/static/captures/`.
 
-| Connexion | Guichet de demandes |
+| Accueil public (sombre) | Accueil public (clair) |
 |---|---|
-| [![Connexion](docs/captures/login-1440-light.png)](docs/captures/login-1440-light.png) | [![Guichet](docs/captures/chat-1440-light.png)](docs/captures/chat-1440-light.png) |
+| [![Accueil sombre](docs/captures/accueil-1440-dark.png)](docs/captures/accueil-1440-dark.png) | [![Accueil clair](docs/captures/accueil-1440-light.png)](docs/captures/accueil-1440-light.png) |
 
-| File d'approbations | Trace d'une demande |
+| Guichet de demandes | File d'approbations (superviseur) |
 |---|---|
-| [![Approbations](docs/captures/approvals-1440-light.png)](docs/captures/approvals-1440-light.png) | [![Trace](docs/captures/trace-1440-light.png)](docs/captures/trace-1440-light.png) |
+| [![Guichet](docs/captures/chat-1440-dark.png)](docs/captures/chat-1440-dark.png) | [![Approbations](docs/captures/approvals-1440-dark.png)](docs/captures/approvals-1440-dark.png) |
 
-| Tableau de bord | Mobile (390 px) |
+| Trace d'une demande | Tableau de bord |
 |---|---|
-| [![Tableau de bord](docs/captures/dashboard-1440-light.png)](docs/captures/dashboard-1440-light.png) | [![Guichet mobile](docs/captures/chat-390-light.png)](docs/captures/chat-390-light.png) |
+| [![Trace](docs/captures/trace-1440-dark.png)](docs/captures/trace-1440-dark.png) | [![Tableau de bord](docs/captures/dashboard-1440-dark.png)](docs/captures/dashboard-1440-dark.png) |
 
-| Page publique À propos | Page publique À propos (mobile) |
+| Page publique À propos | Accueil mobile (390 px, sombre) |
 |---|---|
-| [![À propos](docs/captures/about-1440-light.png)](docs/captures/about-1440-light.png) | [![À propos mobile](docs/captures/about-390-light.png)](docs/captures/about-390-light.png) |
+| [![À propos](docs/captures/about-1440-dark.png)](docs/captures/about-1440-dark.png) | [![Accueil mobile](docs/captures/accueil-390-dark.png)](docs/captures/accueil-390-dark.png) |
 
-| Connexion (sombre) | Tableau de bord (sombre) |
+| Guichet mobile (clair) | File d'approbations mobile (clair) |
 |---|---|
-| [![Connexion sombre](docs/captures/login-1440-dark.png)](docs/captures/login-1440-dark.png) | [![Tableau de bord sombre](docs/captures/dashboard-1440-dark.png)](docs/captures/dashboard-1440-dark.png) |
+| [![Guichet mobile clair](docs/captures/chat-390-light.png)](docs/captures/chat-390-light.png) | [![Approbations mobile clair](docs/captures/approvals-390-light.png)](docs/captures/approvals-390-light.png) |
+
+| Référence TerraVidhal UI (1440 × 900) | Accueil mobile (390 px, clair) |
+|---|---|
+| [![Référence TVUI](docs/captures/reference-tvui.png)](docs/captures/reference-tvui.png) | [![Accueil mobile clair](docs/captures/accueil-390-light.png)](docs/captures/accueil-390-light.png) |
 
 ## Schéma d'architecture
 
@@ -159,7 +168,8 @@ Au démarrage, le service `migrate` applique Alembic, charge le seed idempotent 
 `worker` démarrent après son succès. Ouvrir :
 
 - console interne : <http://localhost:8000/ui/> ;
-- page publique (sans connexion) : <http://localhost:8000/a-propos> ;
+- page d'accueil publique (sans connexion) : <http://localhost:8000/ui/login> ;
+- page publique À propos : <http://localhost:8000/a-propos> ;
 - Swagger / OpenAPI : <http://localhost:8000/docs> ;
 - sondes : `/health/live`, `/health/ready` ; métriques : `/metrics` (jeton `METRICS_TOKEN` ou
   réseau interne uniquement, jamais publié par l'Ingress).
@@ -211,8 +221,8 @@ Créés par `make seed` (mots de passe de démo uniquement, hachés en Argon2id 
 | `superviseur@paridemo.test` | `superviseur_support` | `agent superviseur` | `Demo-Superviseur-2026!` |
 | `admin@paridemo.test` | `admin` | `admin` | `Demo-Admin-2026!` |
 
-Ces trois comptes et leurs mots de passe sont **affichés sur la page de connexion publique
-`/ui/login`** quand `PUBLIC_DEMO=true` (valeur par défaut pour la vitrine) ; un administrateur
+Ces trois comptes et leurs mots de passe sont **affichés sur la page d'accueil publique
+`/ui/login`** (section « Comptes de démonstration ») quand `PUBLIC_DEMO=true` (valeur par défaut pour la vitrine) ; un administrateur
 dispose aussi d'un bouton « Remettre la démo à zéro » sur le tableau de bord pour restaurer les
 données de départ et laisser une trace d'audit `demo.reset`. En API, obtenir un jeton :
 `POST /auth/token` (formulaire `username`, `password`). Pour un vrai déploiement, mettre
