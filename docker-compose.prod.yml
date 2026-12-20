@@ -110,6 +110,13 @@ services:
   worker:
     <<: *app-common
     command: ["python", "-m", "arq", "app.worker.WorkerSettings"]
+    healthcheck:
+      # The image healthcheck probes the API on :8000, which the worker does not serve; arq --check reads the worker heartbeat in Redis instead.
+      test: ["CMD", "python", "-m", "arq", "app.worker.WorkerSettings", "--check"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
