@@ -72,3 +72,16 @@ _Étape du 20 décembre 2026 — remise à niveau, vérifications complètes et 
 7. **Sécurité et CI** : déclencher GitHub Actions (push sur une branche/PR), activer Dependabot
    ou scan d'image, revue de sécurité (rate limiting, CSRF, JWT, scopes, injection), vérifier
    CORS/HTTPS et rotation des secrets.
+
+## Mise à jour — étape cours (20 décembre 2026)
+
+Ajout de la documentation de maîtrise : `docs/COMPRENDRE/` (16 chapitres + index, chacun avec
+idée en 5 lignes, schéma, références exactes au code vérifiées, effet de suppression, 2 exercices
+et solutions, 8 questions d'entretien, lien avec le parcours DataCamp), `docs/DEMO-5-MIN.md`
+(script mot à mot) et `docs/QUESTIONS-PIEGES.md` (30 questions/réponses). Aucun code applicatif
+modifié. Les limites listées ci-dessus restent valables et sont explicitées dans le cours :
+mode live non validé, résilience LLM avancée (backoff/jitter, disjoncteur Redis, secours,
+quotas) non câblée, archivage planifié de l'audit non livré, Docker/Kubernetes/Helm validés
+statiquement seulement, spans OTel limités au HTTP + SQLAlchemy, `AGENT_ROUTE_CONFIDENCE`
+déclarée mais non alimentée, `/metrics` sans authentification applicative et absence de
+NetworkPolicy/ServiceMonitor dans les manifests.

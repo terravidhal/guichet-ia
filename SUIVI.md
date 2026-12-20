@@ -947,3 +947,47 @@
 - Archivage planifié de l'audit non livré ; Docker/Kubernetes/Helm non exécutés (validation
   statique) ; aucune API temps réel/streaming SSE (réponses synchrones).
 - Charge mesurée en mode demo sur machine partagée ; `.env.dev` jamais affiché, modifié ni commité.
+
+## 20 décembre 2026 — Étape cours : documentation de maîtrise (COMPRENDRE, démo 5 min, 30 questions pièges)
+
+### Fait
+
+- **`docs/COMPRENDRE/`** (16 chapitres + `README.md` index) créé en français simple : 00 vue
+  d'ensemble, 01 embeddings/recherche vectorielle, 02 RAG, 03 LangGraph, 04 function calling et
+  outils, 05 OAuth2/JWT/scopes, 06 garde-fous, 07 traçabilité/audit, 08 évaluations, 09 file de
+  tâches/worker, 10 résilience LLM, 11 observabilité, 12 Docker/Compose, 13 Kubernetes/Helm/HPA,
+  14 CI, 15 montée en charge. Chaque chapitre contient : l'idée en 5 lignes, un schéma, les
+  fichiers et fonctions exacts, ce qui se passe si on l'enlève, 2 exercices pratiques (modifier X,
+  lancer Y, observer Z) avec solutions séparées, 8 questions d'entretien avec réponses courtes,
+  et le lien explicite avec les notions DataCamp (OpenAI API, embeddings, Pinecone, LangChain,
+  LLMOps, MCP) — avec les écarts assumés : Pinecone remplacé par pgvector, MCP non implémenté
+  (registre d'outils interne), mode live non validé, résilience LLM avancée non câblée.
+- **`docs/DEMO-5-MIN.md`** : script mot à mot minuté (0:00 → 5:00), commandes reproductibles
+  (question RAG sourcée, refus hors corpus, remboursement en `waiting_approval` puis approbation
+  superviseur et rejeu idempotent, injection + IBAN tiers bloqués, trace/audit, sondes/métriques),
+  résultats attendus, préparation, plan B par captures, pièges à éviter.
+- **`docs/QUESTIONS-PIEGES.md`** : 30 questions difficiles avec réponses honnêtes, regroupées en
+  architecture/RAG, agents/sécurité, données/pannes/audit, coûts/échelle/production ; inclut
+  « pourquoi pas Pinecone / MCP », « que se passe-t-il si Redis/PostgreSQL/worker tombe »,
+  idempotence, 4 yeux, limites de l'audit, coût pour 1 000 demandes, 200 utilisateurs, manques
+  pour une mise en production réelle.
+- **Vérification des références au code** : script de contrôle sur tous les chemins de fichiers
+  cités (aucun manquant) et tous les symboles/fonctions cités (existants dans le code ; un
+  abus de nom `CHAIN_ID` dans le chapitre 15 corrigé en `chain_id_for_trace()` /
+  `AUDIT_CHAIN_COUNT = 4096`). Relecture des constats : `AGENT_ROUTE_CONFIDENCE` est déclarée
+  mais non alimentée ; les spans OTel se limitent au middleware HTTP et à SQLAlchemy ; pas de
+  NetworkPolicy/ServiceMonitor dans les manifests ; `/metrics` n'est pas authentifié par l'app.
+- **Aucun changement de code applicatif** à cette étape (documentation seulement) ; aucun test,
+  lint ou charge relancé (les chiffres cités sont ceux déjà vérifiés à l'étape précédente et
+  versionnés dans `evals/RESULTATS.md`, `loadtests/results/`, `docs/ECHELLE.md`).
+- **Commit local** avec l'auteur du dernier commit (`terravidhal`), sans mention d'IA, sans push
+  ni déploiement.
+
+### Limites et raccourcis (inchangés, explicités dans le cours)
+
+- Mode live non validé faute de clé ; résilience LLM complète (backoff/jitter, disjoncteur Redis,
+  secours, quotas journaliers) non câblée (champs présents dans `Settings` uniquement).
+- Archivage/rétention planifiée de l'audit non livré ; Docker/Kubernetes/Helm non exécutés
+  (validation statique) ; pas de streaming SSE ; pas de NetworkPolicy/ServiceMonitor ; pas de
+  jeton de rafraîchissement ; garde-fous à base de règles ; mesures de charge en mode demo sur
+  machine partagée.
