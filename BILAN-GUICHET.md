@@ -4,7 +4,7 @@ _Étape du 20 décembre 2026 — remise à niveau, vérifications complètes et 
 
 ## Ce qui marche (vérifié à cette étape)
 
-- **Qualité** : `make lint` vert (`ruff` + `mypy --strict`, 95 fichiers) ; `pytest` **120 passés,
+- **Qualité** : `make lint` vert (`ruff` + `mypy --strict`, 95 fichiers) ; `pytest` **121 passés,
   1 E2E ignoré** sans `RUN_E2E=1` (aucun appel LLM, réseau sortant bloqué).
 - **Données** : migrations Alembic à jour, seed idempotent (8 agences, 3 comptes, 10 clients,
   10 tickets, 19 paiements), ingestion idempotente (17 documents, 169 chunks, embeddings locaux
@@ -113,7 +113,7 @@ alimentée ; `/metrics`, NetworkPolicy et ServiceMonitor sont livrés à l'étap
   l'admin (`POST /ui/admin/reset-demo`, CSRF, seed rechargé, trace `demo.reset`).
 - **Page publique `/a-propos`** (sans connexion) : six lignes, schéma du parcours et lien vers le
   dépôt ; captures 1440/390 refaites, y compris `about-1440.png` et `about-390.png`.
-- **Vérifications** : `ruff` et `mypy --strict` verts (95 fichiers) ; `pytest` **120 passés +
+- **Vérifications** : `ruff` et `mypy --strict` verts (95 fichiers) ; `pytest` **121 passés +
   1 E2E ignoré** ; E2E Playwright exécuté avec captures ; `make eval` Hit@3 1,00, MRR 0,841,
   refus 1,00 ; `make eval-cases` 47 cas, routage/rappel/refus/injections 100 %.
 - **Limites restantes** : mode live non exercé avec une vraie clé ; disjoncteur Redis et

@@ -1055,7 +1055,7 @@
 
 - `timeout 120 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
 - `timeout 240 .venv/bin/mypy app tests evals` → `Success: no issues found in 95 source files`
-- `timeout 600 .venv/bin/pytest -q` → **120 passed, 1 skipped** (E2E ignoré sans `RUN_E2E=1`,
+- `timeout 600 .venv/bin/pytest -q` → **121 passed, 1 skipped** (E2E ignoré sans `RUN_E2E=1`,
   base de test dédiée, réseau sortant bloqué, aucun appel LLM réel).
 - `timeout 300 env RUN_E2E=1 .venv/bin/pytest tests/e2e -m e2e -x -q` → **1 passed** ; captures
   régénérées (vérifiées : 1440 px et 390 px de large).

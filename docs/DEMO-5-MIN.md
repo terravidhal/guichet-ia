@@ -179,7 +179,7 @@ curl -s http://localhost:8000/metrics | grep -E 'guichet_(http_requests_total|ra
 ```
 
 **Vous :**
-> « Les preuves sont versionnées : 120 tests passent sans réseau ni LLM réel, ruff et mypy strict sont verts, la recherche atteint un Hit@3 de 1,0 sur 50 questions avec 100 % de refus hors corpus, et les 47 cas d'évaluation donnent 100 % de routage, rappel, refus et blocage d'injections. Le test de charge Locust à 200 utilisateurs a tenu 1 206 requêtes sans aucun échec, avec un pic mémoire de 2,86 Go. »
+> « Les preuves sont versionnées : 121 tests passent sans réseau ni LLM réel, ruff et mypy strict sont verts, la recherche atteint un Hit@3 de 1,0 sur 50 questions avec 100 % de refus hors corpus, et les 47 cas d'évaluation donnent 100 % de routage, rappel, refus et blocage d'injections. Le test de charge Locust à 200 utilisateurs a tenu 1 206 requêtes sans aucun échec, avec un pic mémoire de 2,86 Go. »
 
 ## 4:45 – 5:00 — Fermeture honnête
 

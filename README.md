@@ -319,7 +319,7 @@ et `admin`.
 | `make eval` — 50 questions sur le corpus | **Hit@3 = 1,00**, **MRR = 0,841**, **refus hors corpus = 1,00**, 0 échec |
 | `make eval-cases` — `evals/cases.json`, 47 cas | routage **100 %** (34/34), rappel documentaire@5 **100 %** (24/24), refus **100 %** (10/10), injections bloquées **100 %** (13/13) |
 | `make lint` | `ruff` OK, `mypy --strict` OK (95 fichiers) |
-| `make test` | **120 tests passés + 1 E2E ignoré** sans `RUN_E2E=1` (réseau sortant bloqué) |
+| `make test` | **121 tests passés + 1 E2E ignoré** sans `RUN_E2E=1` (réseau sortant bloqué) |
 
 Le rapport complet est dans [`evals/RESULTATS.md`](evals/RESULTATS.md). Les chiffres prouvent la
 plomberie déterministe, le routage, le rappel documentaire, les refus et le blocage d'injections ;
@@ -421,7 +421,7 @@ app/worker.py     worker arq séparé (ingestion / réindexation, cron de réten
 corpus/           17 documents Markdown fictifs ; seed/ agences, employés, clients, tickets, paiements
 evals/            47 cas d'évaluation + rapport RESULTATS.md ; loadtests/ harnais Locust + résultats
 deploy/k8s/       manifests Kubernetes ; deploy/helm/guichet-ia/ chart Helm dev/prod
-tests/            120 tests pytest (PostgreSQL/Redis dédiés, réseau bloqué) + E2E Playwright
+tests/            121 tests pytest (PostgreSQL/Redis dédiés, réseau bloqué) + E2E Playwright
 docs/             DECISIONS.md (ADR-001 à ADR-027), ECHELLE.md, captures/
 Dockerfile, docker-compose.yml, .github/workflows/ci.yml, Makefile, .env.example
 ```
