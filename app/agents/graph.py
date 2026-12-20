@@ -560,6 +560,15 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         }
                     )
                     local["tool_history"] = history
+                    invalid = sum(
+                        1 for item in history if item.get("status") == "invalid_arguments"
+                    )
+                    if invalid >= 2:
+                        # The model keeps calling tools it cannot fill in (usually a
+                        # general question with no file to look up): stop calling
+                        # tools and answer from the sourced documents instead.
+                        finished = True
+                        break
                     continue
                 except ToolError as exc:
                     return _halt(
