@@ -1,0 +1,85 @@
+# Production values: helm upgrade --install guichet-ia deploy/helm/guichet-ia -f values-prod.yaml
+namespace:
+  create: false
+  name: guichet-ia
+
+secret:
+  existingSecret: guichet-ia-secrets
+
+api:
+  replicas: 3
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  podAntiAffinity: required
+
+worker:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 300m
+      memory: 768Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+models:
+  # Pre-provisioned ReadWriteMany PVC (or a model-baked image volume).
+  create: false
+  existingClaim: guichet-ia-models
+  size: 2Gi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: guichet-ia.example.invalid
+  tlsSecretName: guichet-ia-tls
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "65"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "65"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains";
+
+hpa:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 65
+  targetMemoryUtilizationPercentage: 75
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+migrate:
+  enabled: true
+  # Demo seed is disabled for a real production rollout.
+  seed: "false"
+  ingest: "true"
+
+config:
+  APP_ENV: "production"
+  LOG_LEVEL: "INFO"
+  LOG_JSON: "true"
+  DB_POOL_SIZE: "10"
+  DB_MAX_OVERFLOW: "10"
+  DB_POOL_PRE_PING: "false"
+  DB_LOCK_TIMEOUT_MS: "4000"
+  EMBEDDING_LOCAL_FILES_ONLY: "true"
+  EMBEDDING_THREADS: "1"
+  EMBEDDING_WARMUP_ON_STARTUP: "true"
+  DEMO_LLM_LATENCY_MS: "0"
+  AUTH_COOKIE_SECURE: "true"
+  OTEL_RESOURCE_ENVIRONMENT: "production"
+  OTEL_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4317"
+  CONSOLE_ENABLED: "true"

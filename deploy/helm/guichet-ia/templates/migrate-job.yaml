@@ -1,0 +1,73 @@
+{{- if .Values.migrate.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "guichet-ia.fullname" . }}-migrate
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "guichet-ia.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ .Values.migrate.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrate.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.migrate.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "guichet-ia.labels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "guichet-ia.securityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "guichet-ia.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-ec"]
+          args:
+            - |
+              alembic upgrade head
+              {{- if eq .Values.migrate.seed "true" }}
+              python -m app.db.seed
+              {{- end }}
+              mkdir -p "$EMBEDDING_CACHE_DIR"
+              {{- if eq .Values.migrate.ingest "true" }}
+              python -m app.rag.ingest
+              {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "guichet-ia.fullname" . }}-config
+            - secretRef:
+                name: {{ .Values.secret.existingSecret }}
+          env:
+            - name: HOME
+              value: /tmp
+            - name: EMBEDDING_LOCAL_FILES_ONLY
+              value: "false"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          securityContext:
+            {{- include "guichet-ia.containerSecurityContext" . | nindent 12 }}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: {{ include "guichet-ia.modelsClaim" . }}
+        - name: tmp
+          emptyDir: {}
+{{- end }}

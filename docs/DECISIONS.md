@@ -1047,3 +1047,114 @@ GitHub Actions, qui n'a pas été déclenché (aucun push).
 workflow CI) et `tests/test_eval_cases.py` verts ; tous les fichiers `docker-compose.yml`,
 `.github/workflows/ci.yml` et `deploy/k8s/*.yaml` parsés avec succès par `yaml.safe_load` ;
 `ruff` et `mypy --strict` verts ; suite complète **95 tests verts** (+ 1 E2E ignoré).
+
+## ADR-026 — Tenue en charge : audit shardé, checkpointer parallèle, persistance paresseuse et Helm
+
+**Contexte.** Le test de charge Locust demandé (50 puis 200 utilisateurs simultanés, 2 instances
+API + worker, LLM de démo latent à 180 ms) devait prouver la tenue en charge réelle, pas une
+maquette. Le premier passage a révélé ~7,8 req/s, 29 échecs sur 347 requêtes et 24 connexions
+en attente de verrou : le journal d'audit prenait un verrou consultatif PostgreSQL global et
+chaque nœud du graphe ouvrait sa propre transaction ; le checkpointer LangGraph sérialisait
+tous les checkpoints derrière un `asyncio.Lock` unique ; la dépendance d'authentification
+gardait une connexion SQLAlchemy ouverte pendant tout le graphe (épuisement du pool à 50
+utilisateurs) ; le pre-ping ajoutait un aller-retour par session ; l'overhead CPU (27 requêtes
+SQL par `/chat`, 7 commits) plafonnait chaque processus `uvicorn` à ~1 cœur.
+
+**Décision.**
+- **Audit shardé et atomique** : `audit_events.chain_id` (smallint) répartit les événements
+  sur **4 096 chaînes** choisies par `sha256(trace_id)` (tous les événements d'une requête
+  restent ordonnés dans la même chaîne). `audit_chain_heads` (une ligne par chaîne, verrouillée
+  par `SELECT … FOR UPDATE` via `audit_append`) remplace le verrou consultatif global ; la
+  fonction PL/pgSQL `audit_append(p_chain_id, p_events jsonb)` (migration `0007`) verrouille
+  la tête, calcule les SHA-256 avec `sha256()` natif, insère le lot et met à jour la tête en
+  **un aller-retour SQL**. Côté application, `collect_audit_events` (ContextVar) met en tampon
+  les événements d'un nœud/requête ; `_persist_run_outcome` les écrit en un lot **après** les
+  autres écritures métier et le flush, juste avant le commit, pour ne pas tenir le verrou de
+  chaîne pendant les flushes ORM. `verify_audit_chain` parcourt chaque chaîne par `(chain_id, id)`
+  et vérifie les têtes ; le trigger append-only et les partitions mensuelles sont conservés.
+  Les chaînes sont passées de 64 à 256 puis 4 096 par migrations `0006`/`0008` (tables de têtes
+  minuscules) pour éliminer les collisions de verrou sous 200 connexions simultanées ; le
+  `DB_LOCK_TIMEOUT_MS` passe à 4 000 ms (avec `statement_timeout` 5 000 ms).
+- **Checkpointer parallèle et sélectif** : `PooledAsyncPostgresSaver` expose 12
+  `AsyncPostgresSaver` partageant le pool psycopg (`AGENT_CHECKPOINT_POOL_SIZE=12`), chacun
+  gardant son propre verrou, au lieu d'un seul saver sérialisant le processus. Les appels
+  `ainvoke` utilisent `durability="exit"` (un checkpoint à la sortie, plus un par superstep).
+  Le wrapper ne persiste un checkpoint que lorsque le graphe s'arrête sur la branche
+  `branch:to:human_approval` (seul cas repris plus tard par `Command(resume=…)`) ; les runs
+  terminaux sont déjà tracés par `agent_runs`, `conversation_messages` et l'audit. Le test HITL
+  de bout en bout vérifie toujours la présence du checkpoint avant approbation et la reprise
+  via `decide`.
+- **Persistance paresseuse** : plus de transaction initiale pour créer conversation, message
+  et run avant le graphe. `ensure_run_started` (`app/agents/persistence.py`) crée ces lignes
+  seulement avant une écriture qui les référence (outil, approbation) ; sinon
+  `_persist_run_outcome` crée tout (conversation, run, message utilisateur, message assistant,
+  audit) dans **une seule transaction/commit** en fin de requête.
+- **Connexions courtes** : `get_current_employee` ouvre sa propre session courte pour relire
+  l'employé et la referme avant le rate limiter et le handler (fail-closed et révocation
+  immédiate conservés). `DB_POOL_SIZE=8`, `DB_MAX_OVERFLOW=12` par API (20 connexions SQLA) et
+  `DB_POOL_PRE_PING=false` : le pre-ping par checkout ajoutait un `SELECT 1` à chaque session ;
+  la reconnexion reste assurée par SQLAlchemy en cas d'erreur de connexion. En production,
+  au-delà de 3 pods, prévoir PgBouncer (pooling transaction) ou un pooler managé.
+- **Embeddings** : modèle chargé explicitement au démarrage de l'API
+  (`EMBEDDING_WARMUP_ON_STARTUP=true`, la readiness n'est servie qu'après) ; `EMBEDDING_THREADS=1`
+  (mesuré plus rapide que 2 sur ce modèle) ; `LocalEmbedder` utilise un
+  `ThreadPoolExecutor(max_workers=1)` dédié pour ne pas bloquer le pool de threads partagé
+  (Argon2, checkpointer). L'ingestion invalide les réponses RAG cachées
+  (`guichet:rag:answer:*`) quand le corpus change.
+- **N+1, index, Argon2, keep-alive** : `_get_payment_status` charge les clients en une requête
+  pour les rôles d'agence ; `_load_ticket` fait une jointure ticket+client ; index
+  `payments(ticket_id, created_at DESC)`, `payments(bet_reference)` partiel et
+  `clients(email)` en `CONCURRENTLY` (migration `0005`). La vérification Argon2 du login est
+  déléguée à `asyncio.to_thread` ; `uvicorn` utilise `--timeout-keep-alive 65` (aligné sur
+  l'Ingress) pour éviter les connexions keep-alive fermées pendant les pics.
+- **Mesure reproductible** : `DEMO_LLM_LATENCY_MS` (défaut 0 pour les tests, 180 ms dans le
+  test de charge) simule la latence LLM en mode démo. `loadtests/run_load.py` recrée une base
+  PostgreSQL éphémère (`guichet_ia_loadtest`), migre/seed/ingère, crée un employé par
+  utilisateur virtuel, lance 2 `uvicorn` (ports 8011/8012) + 1 worker `arq`, exécute Locust en
+  headless (`locustfile.py`, alternance des instances, 4 `/chat` pour 1 `/ask`, 30 % de
+  questions uniques pour exercer le cache miss), et échantillonne chaque seconde CPU/RSS,
+  PostgreSQL (`pg_stat_activity`, verrous, transactions) et Redis. Garde-fou mémoire à 3,8 Go ;
+  arrêt et nettoyage systématiques des processus et de la base.
+- **Helm** (`deploy/helm/guichet-ia/`) : `values.yaml` (dev : 1 réplica API/worker, HPA/PDB/
+  Ingress désactivés, seed de démonstration) et `values-prod.yaml` (3 réplicas API, HPA 3–20
+  CPU/mémoire, PDB, anti-affinité requise, Ingress TLS + en-têtes de sécurité, seed désactivé,
+  PVC de modèle pré-provisionné, OTEL activé). Secrets par `secret.existingSecret` uniquement
+  (jamais dans le chart) ; sondes `/health/live` et `/health/ready`, contexte non root, rootfs
+  lecture seule, cap drop ALL, Job de migration/ingestion en hook `pre-install,pre-upgrade`,
+  PVC modèle `ReadWriteMany`, NOTES de déploiement.
+
+**Alternatives écartées.** Chaîne d'audit unique (simple mais sérialise toutes les écritures :
+24 attentes de verrou et timeouts à 50 utilisateurs) ; chaîne d'audit asynchrone/outbox Kafka
+ou worker (ajoute une perte potentielle d'audit avant confirmation, de l'infrastructure et un
+délai de lecture) ; supprimer l'audit des réponses en cache (viole la traçabilité par étape) ;
+désactiver le partitionnement (migrations et rétention ingérables) ; hash SHA-256 recalculé
+côté Python dans chaque requête SQL (plus de CPU applicatif et d'allers-retours) ; checkpointer
+en mémoire uniquement (casserait la reprise HITL multi-instances) ; ne garder aucun checkpoint
+même pour HITL (casserait la reprise) ; un seul processus `uvicorn` avec `--workers` multiples
+(contraire au modèle « 1 processus par pod, montée en réplicas » du Dockerfile/K8s) ; garder
+le pre-ping (un aller-retour par session, mesuré ~4–8× plus lent sur ce réseau) ; rendre les
+tests de charge dépendants d'un LLM réel (non déterministe, coût, réseau).
+
+**Conséquences et limites.** Les 4 096 chaînes rendent la vérification d'audit multi-chaînes
+(`verify_audit_chain` vérifie chaque chaîne et ses têtes) ; un événement d'une requête reste
+dans une seule chaîne, donc l'ordre d'une requête est préservé, mais il n'y a plus d'ordre
+total global entre chaînes (non requis par les tests et l'audit métier). Les checkpoints des
+runs terminaux ne sont plus conservés (seuls les HITL le sont) : la reprise d'un run terminal
+n'a pas de sens, l'audit et les tables métier restent la trace. `DB_POOL_PRE_PING=false`
+suppose un réseau Postgres fiable (ou PgBouncer) ; une connexion coupée produit une erreur
+explicite et une reconnexion au prochain checkout. Les mesures ont été faites sur une machine
+partagée très chargée (load average 6–9) et en mode démo ; elles donnent une borne basse de la
+capacité. Le baseline 50 utilisateurs utilisait un seul compte seedé (artefact de verrou
+`employees.last_login_at`) alors que le harnais final crée un employé par utilisateur virtuel :
+les deux causes (verrou d'audit global et ligne chaude) sont documentées dans
+`docs/ECHELLE.md`. Le chart Helm n'a pas pu être rendu par `helm` (binaire absent) ni installé ;
+il est validé statiquement par `tests/test_helm.py`. La résilience LLM complète (retries
+backoff, disjoncteur Redis, fallback, quotas) et l'archivage planifié de l'audit restent à
+câbler ; les réglages et le plan sont dans `docs/ECHELLE.md`.
+
+**Vérification.** `ruff check app tests evals loadtests`, `mypy app tests evals`, pytest complet
+(dont `tests/test_helm.py`, `tests/test_devops.py`, `tests/test_migrations_schema.py` :
+upgrade/downgrade/upgrade jusqu'à `0008_audit_chain_4096`), évaluation demo, et deux essais
+Locust : 50 utilisateurs 45 s (1 030 requêtes, 0 échec, 23,1 req/s, p95 3,4 s) et 200
+utilisateurs 45 s (1 206 requêtes, 0 échec, 27,9 req/s, p95 13 s, RSS total max 2,86 Go) ;
+détails dans `docs/ECHELLE.md` et `loadtests/results/`.

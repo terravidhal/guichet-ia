@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+from redis.asyncio import Redis
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -32,6 +34,22 @@ from app.rag.chunking import (
 from app.rag.embeddings import Embedder, LocalEmbedder
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+logger = logging.getLogger(__name__)
+
+
+async def _invalidate_answer_cache(settings: Settings) -> None:
+    """Drop cached RAG answers after the indexed corpus changed."""
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    try:
+        keys = [key async for key in redis.scan_iter(match="guichet:rag:answer:*")]
+        for start in range(0, len(keys), 200):
+            await redis.unlink(*keys[start : start + 200])
+    except Exception as exc:
+        logger.warning(
+            "rag_cache_invalidation_failed", extra={"error_type": type(exc).__name__}
+        )
+    finally:
+        await redis.aclose()
 
 
 def parse_corpus_file(path: Path) -> tuple[dict[str, Any], str]:
@@ -204,6 +222,9 @@ async def ingest_corpus(
         registered += 1
         chunks_indexed += len(drafts)
         RAG_CHUNKS_INDEXED_TOTAL.inc(len(drafts))
+
+    if registered > 0:
+        await _invalidate_answer_cache(settings)
 
     return {
         "documents": registered,

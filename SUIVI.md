@@ -760,3 +760,154 @@
   mais le backoff avec jitter, le disjoncteur partagé Redis, le fournisseur de secours et les quotas
   journaliers de l'ADR-006 restent hors de cette étape (aucune clé LLM fournie ni cherchée).
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.
+
+## 20 décembre 2026 — Étape 8 : tenue en charge, optimisations, Helm et documentation d'échelle
+
+### Fait
+
+- **Harnais de charge reproductible (`loadtests/`)** :
+  - `loadtests/run_load.py` recrée une base PostgreSQL éphémère `guichet_ia_loadtest`
+    (`alembic upgrade head`, seed, ingestion), vide le Redis logique 14, crée un employé
+    synthétique par utilisateur virtuel (`loadtest-0000@paridemo.test`…, même hash Argon2id que
+    le compte de démo seedé) pour éviter une ligne `employees.last_login_at` artificiellement
+    chaude, lance 2 instances `uvicorn` (ports 8011/8012, `--timeout-keep-alive 65`) + 1 worker
+    `arq`, échauffe les deux instances, puis exécute Locust headless en alternant les instances.
+  - `loadtests/locustfile.py` : 4 `POST /chat` pour 1 `POST /ask`, authentification une fois par
+    utilisateur virtuel, 15 questions `/chat` et 12 `/ask` réalistes, 30 % suffixées d'une
+    référence unique pour contourner le cache RAG ; validation des réponses (statut, mode démo,
+    champs) ; timeout client 120 s.
+  - Surveillance chaque seconde : CPU/RSS/threads par processus (API, worker, Locust), CPU par
+    nom de thread, disponibilité mémoire système, PostgreSQL (`pg_stat_activity`, verrous non
+    accordés, transactions/s, insertions/s, buffer hit ratio, deadlocks), Redis (mémoire,
+    clients, ops/s, hits/misses). Garde-fou mémoire à 3,8 Go, arrêt et suppression de la base
+    et des processus en `finally`. Résultats JSON versionnés dans `loadtests/results/`.
+  - `DEMO_LLM_LATENCY_MS` (défaut 0) simule une latence LLM réaliste en mode démo dans
+    `DemoBrain.route`, `DemoBrain.next_step` et `DemoAnswerGenerator.generate` ; 180 ms/appel
+    dans les essais (≈540 ms par `/chat` FAQ, 180 ms par `/ask`).
+- **Optimisations issues des mesures** :
+  - **Audit** : remplacement du verrou consultatif global + relecture du dernier hash par
+    **4 096 chaînes de hachage** (`chain_id` smallint dérivé de `sha256(trace_id)`), têtes dans
+    `audit_chain_heads` verrouillées par ligne, écriture atomique par fonction PL/pgSQL
+    `audit_append(chain_id, events jsonb)` (SHA-256 natif PostgreSQL, insertion du lot et mise à
+    jour de tête en un aller-retour SQL), collecte par requête (`collect_audit_events` /
+    `emit_audit_events`, ContextVar) et écriture du lot en fin de transaction après les autres
+    écritures/flushes. `verify_audit_chain` vérifie chaque chaîne par `(chain_id, id)` et les
+    têtes ; trigger append-only et partitions mensuelles conservés. Migrations `0005` (chaînes
+    64 + table têtes + index paiements/clients/audit), `0006` (256), `0007` (fonction
+    `audit_append`), `0008` (4 096) ; tête Alembic `0008_audit_chain_4096`. `DB_LOCK_TIMEOUT_MS`
+    porté à 4 000 ms.
+  - **Checkpointer LangGraph** : `PooledAsyncPostgresSaver` (12 savers partageant le pool psycopg,
+    chacun avec son verrou au lieu d'un verrou unique) ; `ainvoke` en `durability="exit"` ;
+    checkpoints persistés uniquement lorsque le graphe s'arrête sur
+    `branch:to:human_approval` (reprise HITL multi-instances), les runs terminaux restant tracés
+    par `agent_runs`, les messages et l'audit.
+  - **Persistance paresseuse** (`app/agents/persistence.py`) : plus de transaction initiale
+    conversation/message/run avant le graphe ; `ensure_run_started` crée ces lignes avant un
+    outil ou une approbation, sinon `_persist_run_outcome` crée conversation, run, message
+    utilisateur, message assistant et lot d'audit dans **une seule transaction/commit** (flush
+    des écritures métier puis `audit_append` juste avant le commit). Reprise d'approbation :
+    pas de doublon de message utilisateur ; `pending_audit` désormais bien transmis à la reprise.
+  - **Connexions** : `get_current_employee` ouvre une session courte et la referme avant rate
+    limiter et handler (l'ancienne dépendance `get_session` gardait une connexion pendant tout le
+    graphe et épuisait le pool à 50 utilisateurs) ; `DB_POOL_SIZE=8`, `DB_MAX_OVERFLOW=12`,
+    `DB_POOL_PRE_PING=false` (le pre-ping ajoutait un `SELECT 1` par session), pool checkpointer
+    12 ; en production PgBouncer au-delà de 3 pods (documenté).
+  - **Embeddings** : préchargement au démarrage de l'API (`EMBEDDING_WARMUP_ON_STARTUP=true`),
+    `EMBEDDING_THREADS=1`, `ThreadPoolExecutor(max_workers=1)` dédié dans `LocalEmbedder` (ne
+    prend plus les threads partagés utilisés par Argon2/checkpointer) ; fermeture propre dans le
+    lifespan et le worker.
+  - **Auth / HTTP** : vérification Argon2 déléguée à `asyncio.to_thread`, flush de
+    `last_login_at` avant l'audit, `uvicorn --timeout-keep-alive 65` (Dockerfile et harnais).
+  - **N+1 et index** : `_get_payment_status` charge les clients en une requête pour les rôles
+    d'agence ; `_load_ticket` fait une jointure ticket+client ; index
+    `payments(ticket_id, created_at DESC)`, `payments(bet_reference) WHERE NOT NULL`,
+    `clients(email)` et `audit_events(chain_id, id)`.
+  - **Cache RAG** : l'ingestion invalide les clés `guichet:rag:answer:*` lorsque le corpus a
+    changé ; les tests vident le Redis de test (db 15) au démarrage de session.
+- **Mesures (machine partagée 8 vCPU, load average 6–9, mode démo 180 ms/appel)** :
+  - **Avant (baseline-50, premier harnais)** : 347 requêtes, 29 échecs (8,4 %), 7,8 req/s,
+    p50 2 800 ms, p95 4 800 ms, p99 6 800 ms, RSS max 1 724 Mo, 24 connexions en attente de
+    verrou PostgreSQL, CPU moyen API 109 %/114 %.
+  - **Après 50 utilisateurs (final-50, 45 s)** : 1 030 requêtes, **0 échec**, **23,1 req/s**,
+    p50 1 300 ms, p95 3 400 ms, p99 5 000 ms, RSS max 2 167 Mo, 2 attentes de verrou max, CPU
+    moyen API 91 %/93 %, `/chat` p50 1 500 ms/p95 3 600 ms, `/ask` p50 530 ms/p95 1 700 ms,
+    `/auth/token` p50 860 ms/p95 2 180 ms.
+  - **Après 200 utilisateurs (final-200, 45 s)** : 1 206 requêtes, **0 échec**, **27,9 req/s**,
+    p50 4 700 ms, p95 13 000 ms, p99 19 000 ms, RSS total max **2 863 Mo** (< 4 Go), système
+    disponible min 3 691 Mo, CPU moyen API 134 %/137 %, 11 connexions actives max, 2 attentes de
+    verrou max, Redis 4,2 Mo max / 188 ops/s moyen, buffer hit 100 %, 0 deadlock.
+  - Micro-mesures : requêtes SQL par `/chat` FAQ 27 → 6 ; commits par `/chat` FAQ ~7 → 1 ;
+    CPU hors HTTP ~130 ms → ~25–50 ms (bruité) ; checkpoints seuls pour HITL ; débit plafonné
+    par les 2 event loops (1 cœur chacun) : la capacité se gagne par réplicas.
+- **Documentation et Helm** :
+  - `docs/ECHELLE.md` : protocole, résultats avant/après 50 et 200, goulots et corrections,
+    capacité estimée (~10–15 req/s par pod, 10–12 réplicas pour 200 utilisateurs à p95 < 2 s),
+    plan production (PostgreSQL managé + réplicas lecture + PgBouncer + PITR/sauvegardes 35 j +
+    archivage audit 5 ans, Redis Cluster, HPA CPU/mémoire + longueur de file/KEDA, PDB,
+    anti-affinité/zones, vLLM ou fournisseur, coût estimé ~0,60 $ pour 1 000 demandes avant cache
+    / ~0,20 $ avec 70 % de cache, RPO/RTO, reprise, sécurité) et limites.
+  - `docs/DECISIONS.md` : ADR-026 (audit shardé/atomique, checkpointer parallèle/sélectif,
+    persistance paresseuse, sessions courtes/pre-ping, embeddings, N+1/index, harnais, Helm,
+    alternatives et limites).
+  - `deploy/helm/guichet-ia/` : `Chart.yaml`, `values.yaml` (dev : 1 réplica API/worker,
+    Ingress/HPA/PDB off, seed on, PVC modèle créé), `values-prod.yaml` (3 réplicas API,
+    HPA 3–20 CPU/mémoire, PDB minAvailable 2, anti-affinité requise, Ingress TLS + en-têtes,
+    seed off, PVC pré-provisionné, OTel activé, secret existant), templates API/worker/Service/
+    Ingress/HPA/PDB/ConfigMap/PVC/Namespace/NOTES et Job migration/ingestion en hook
+    `pre-install,pre-upgrade` ; `tests/test_helm.py` (3 tests statiques : métadonnées/templates,
+    cohérence et absence de secrets dev/prod, sondes/sécurité/scaling/hooks).
+  - `deploy/k8s/configmap.yaml` mis à jour (pools, pre-ping, verrous, threads/warmup embeddings,
+    latence démo, pool checkpointer) ; `Dockerfile` (`--timeout-keep-alive 65`) ;
+    `pyproject.toml` (`locust`, `psutil` en deps dev, `loadtests/*` ignore S603) ; `Makefile`
+    (`loadtest-50`, `loadtest-200`, `lint` inclut `loadtests`) ; `.env.example` (nouvelles
+    variables et défauts alignés) ; `README.md` (jalon tenue en charge, commandes, chart Helm,
+    architecture, limites) ; `loadtests/results/` contient `baseline-50.json`, `final-50.json`,
+    `final-200.json`.
+
+### Vérifications effectuées
+
+- `timeout 180 .venv/bin/ruff check app tests evals loadtests` → `All checks passed!`
+- `timeout 180 .venv/bin/mypy app tests evals` → `Success: no issues found in 88 source files`
+- `timeout 700 .venv/bin/pytest --disable-warnings -o addopts="" -q` → **98 passed, 1 skipped**
+  (le test E2E Playwright reste ignoré sans `RUN_E2E=1`) en 108,56 s ; aucun appel LLM réel,
+  réseau externe bloqué ; Redis de test vidé par fixture.
+- `timeout 240 .venv/bin/python -m evals.run_eval` → 47 cas, `status=ok`, routage 100 %,
+  rappel@5 100 %, refus 100 %, injections bloquées 100 % (13 détectées), rapport
+  `evals/RESULTATS.md` régénéré.
+- Essais Locust réels : `final-50` (50 utilisateurs, 45 s, 2 API + worker, 1 030 requêtes,
+  0 échec, 23,1 req/s, p95 3,4 s, RSS max 2 167 Mo) et `final-200` (200 utilisateurs, 45 s,
+  1 206 requêtes, 0 échec, 27,9 req/s, p95 13 s, RSS total max 2 863 Mo) — voir
+  `loadtests/results/` et `docs/ECHELLE.md`.
+- Migration Alembic appliquée en développement jusqu'à `0008_audit_chain_4096` ; aller-retour
+  upgrade → downgrade → upgrade testé par `tests/test_migrations_schema.py` ; tests audit,
+  traçabilité, agents/HITL, auth, Helm et DevOps verts.
+- Chart Helm validé statiquement (`yaml.safe_load` des valeurs, équilibre des templates,
+  références de valeurs, absence de secrets, hook Job, sondes/sécurité/scaling) ; `helm` absent
+  de l'environnement, donc pas de `helm template` ni d'installation.
+- Aucun processus API/worker/Locust laissé actif après les essais ; `.env.dev` n'a jamais été
+  affiché, modifié ni commité ; aucun secret dans le code, les images, les manifests ou les logs.
+
+### Limites, raccourcis et points à connaître
+
+- **Résilience LLM complète toujours non câblée** : timeout et `max_retries` LangChain
+  existent, mais le backoff exponentiel avec jitter, le disjoncteur partagé Redis, le
+  fournisseur de secours et les quotas journaliers (`LLM_REQUESTS_PER_DAY_*`) restent à
+  implémenter (champs de config et plan dans `docs/ECHELLE.md` § 5.3) ; aucun essai live n'a été
+  fait (aucune clé fournie ni cherchée).
+- **Archivage/rétention planifiée de l'audit** : `AUDIT_RETENTION_DAYS` et les partitions
+  mensuelles existent, mais le job de création de partitions futures, d'archivage froid et de
+  purge n'est pas encore livré ; le plan est dans `docs/ECHELLE.md` § 5.1.
+- **Mesures sur machine partagée** : la charge externe (load average 6–9) rend les temps absolus
+  pessimistes et variables ; les essais sont en mode démo avec latence simulée, sans LLM réel ;
+  le baseline 50 utilisateurs utilisait un seul compte partagé (artefact de verrou
+  `employees.last_login_at`), tandis que le harnais final crée un employé par utilisateur virtuel.
+  Le trafic d'écriture/approbation en masse (outils sensibles) n'est pas dans le profil Locust.
+- **Helm non rendu ni installé** : binaire `helm` absent ; validation statique uniquement
+  (`tests/test_helm.py`), comme pour Docker/Kubernetes (pas de Docker ici). L'image et le Secret
+  restent à créer ; le PVC modèle exige `ReadWriteMany` ; l'Ingress suppose `ingress-nginx` ;
+  l'OTel prod suppose un collecteur joignable.
+- **Capacité** : avec 2 instances, ~28 req/s max sur ce matériel (1 event loop = 1 cœur chacune) ;
+  les objectifs de 200 utilisateurs à p95 < 2 s exigent ~10–12 réplicas API et PgBouncer
+  (dimensionnement et coûts dans `docs/ECHELLE.md`). Le scaling KEDA sur longueur de file est
+  décrit mais pas encore appliqué dans le chart (HPA CPU/mémoire seulement).
+- **Aucun push ni déploiement** : commit local avec l'auteur du dernier commit existant.

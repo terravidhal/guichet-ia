@@ -1,0 +1,155 @@
+{
+  "label": "final-200",
+  "started_at": "2026-12-20T01:57:23.973455+00:00",
+  "finished_at": "2026-12-20T01:58:48.355146+00:00",
+  "users": 200,
+  "duration_seconds": 45,
+  "elapsed_seconds": 45.9,
+  "spawn_rate": 20.0,
+  "unique_question_rate": 0.3,
+  "demo_llm_latency_ms": 180,
+  "instances": [
+    "http://127.0.0.1:8011",
+    "http://127.0.0.1:8012"
+  ],
+  "worker": true,
+  "locust": {
+    "aggregate": {
+      "type": "",
+      "name": "Aggregated",
+      "requests": 1206,
+      "failures": 0,
+      "requests_per_second": 27.9389977662856,
+      "average_ms": 5328.955136483557,
+      "median_ms": 4700.0,
+      "min_ms": 42.614441365003586,
+      "max_ms": 20748.856732156128,
+      "p50_ms": 4700.0,
+      "p95_ms": 13000.0,
+      "p99_ms": 19000.0,
+      "average_content_bytes": 4326.005804311774
+    },
+    "endpoints": [
+      {
+        "type": "POST",
+        "name": "/ask",
+        "requests": 206,
+        "failures": 0,
+        "requests_per_second": 4.77233295178676,
+        "average_ms": 4246.260456164431,
+        "median_ms": 4600.0,
+        "min_ms": 42.614441365003586,
+        "max_ms": 10725.518519990146,
+        "p50_ms": 4600.0,
+        "p95_ms": 9100.0,
+        "p99_ms": 9700.0,
+        "average_content_bytes": 4254.373786407767
+      },
+      {
+        "type": "POST",
+        "name": "/auth/token",
+        "requests": 200,
+        "failures": 0,
+        "requests_per_second": 4.633332962899767,
+        "average_ms": 2981.3871687930077,
+        "median_ms": 2800.0,
+        "min_ms": 1102.7828180231154,
+        "max_ms": 6280.37875611335,
+        "p50_ms": 2800.0,
+        "p95_ms": 6000.0,
+        "p99_ms": 6200.0,
+        "average_content_bytes": 523.0
+      },
+      {
+        "type": "POST",
+        "name": "/chat",
+        "requests": 800,
+        "failures": 0,
+        "requests_per_second": 18.53333185159907,
+        "average_ms": 6194.641008588369,
+        "median_ms": 5600.0,
+        "min_ms": 472.6645681075752,
+        "max_ms": 20748.856732156128,
+        "p50_ms": 5600.0,
+        "p95_ms": 16000.0,
+        "p99_ms": 20000.0,
+        "average_content_bytes": 5295.2025
+      }
+    ],
+    "failure_rows": 0,
+    "exit_code": 0
+  },
+  "processes": {
+    "samples": 46,
+    "processes": {
+      "api-8011": {
+        "rss_mb_max": 1367.7,
+        "rss_mb_mean": 850.7,
+        "cpu_percent_max": 337.1,
+        "cpu_percent_mean": 134.2,
+        "threads_max": 65
+      },
+      "api-8012": {
+        "rss_mb_max": 1368.1,
+        "rss_mb_mean": 838.2,
+        "cpu_percent_max": 344.8,
+        "cpu_percent_mean": 136.6,
+        "threads_max": 69
+      },
+      "locust": {
+        "rss_mb_max": 64.8,
+        "rss_mb_mean": 58.9,
+        "cpu_percent_max": 65.9,
+        "cpu_percent_mean": 15.1,
+        "threads_max": 11
+      },
+      "worker": {
+        "rss_mb_max": 75.7,
+        "rss_mb_mean": 75.7,
+        "cpu_percent_max": 5.9,
+        "cpu_percent_mean": 0.5,
+        "threads_max": 1
+      }
+    },
+    "total_rss_mb_max": 2863.4,
+    "total_rss_mb_mean": 1823.5,
+    "system_available_mb_min": 3690.6,
+    "postgres": {
+      "active_connections_max": 11,
+      "total_connections_max": 41,
+      "lock_waiting_connections_max": 2,
+      "ungranted_locks_max": 2,
+      "xact_per_s_mean": 70.9,
+      "xact_per_s_max": 124.8,
+      "tuples_inserted_per_s_mean": 237.4,
+      "buffer_hit_ratio_mean": 1.0,
+      "deadlocks_total": 0
+    },
+    "redis": {
+      "used_memory_mb_max": 4.21,
+      "connected_clients_max": 34,
+      "ops_per_sec_max": 345,
+      "ops_per_sec_mean": 187.8,
+      "keyspace_hits_total": 29225,
+      "keyspace_misses_total": 14228
+    }
+  },
+  "thread_cpu_seconds": {
+    "api-8011": {
+      "python": 36.36,
+      "libuv-worker": 0.0
+    },
+    "api-8012": {
+      "python": 35.45,
+      "libuv-worker": 0.0
+    },
+    "worker": {
+      "python": 0.22
+    }
+  },
+  "monitor_errors": [],
+  "overrides": {},
+  "setup_seconds": 26.4,
+  "virtual_employees": 200,
+  "temp_dir": "/tmp/guichet-load-final-200-4gw30v_b"
+}

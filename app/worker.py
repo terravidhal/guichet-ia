@@ -24,6 +24,9 @@ async def startup(ctx: dict[str, Any]) -> None:
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
+    embedder = ctx.get("embedder")
+    if embedder is not None and hasattr(embedder, "close"):
+        embedder.close()
     engine = ctx.get("engine")
     if engine is not None:
         await engine.dispose()

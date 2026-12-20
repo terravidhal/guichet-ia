@@ -15,6 +15,7 @@ import asyncpg
 import httpx
 import pytest
 import pytest_asyncio
+import redis as sync_redis
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -140,6 +141,7 @@ def test_settings(base_settings: Settings, test_database_url: str) -> Settings:
         auth_jwt_secret="pytest-only-secret-value-32-chars-minimum",
         log_level="WARNING",
         embedding_local_files_only=True,
+        embedding_warmup_on_startup=False,
         rate_limit_requests_per_minute=600,
         rate_limit_burst=1000,
         seed_agent_email=base_settings.seed_agent_email,
@@ -153,6 +155,12 @@ def test_settings(base_settings: Settings, test_database_url: str) -> Settings:
 
 @pytest.fixture(scope="session", autouse=True)
 def seeded_test_database(test_settings: Settings) -> None:
+    redis_client = sync_redis.Redis.from_url(test_settings.redis_url)
+    try:
+        redis_client.flushdb()
+    finally:
+        redis_client.close()
+
     async def _seed() -> None:
         engine = create_db_engine(test_settings)
         factory = create_session_factory(engine)

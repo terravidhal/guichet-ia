@@ -1,0 +1,143 @@
+{
+  "label": "baseline-50",
+  "started_at": "2026-12-20T00:33:38.986904+00:00",
+  "finished_at": "2026-12-20T00:35:00.971559+00:00",
+  "users": 50,
+  "duration_seconds": 45,
+  "elapsed_seconds": 45.8,
+  "spawn_rate": 10.0,
+  "unique_question_rate": 0.3,
+  "demo_llm_latency_ms": 180,
+  "instances": [
+    "http://127.0.0.1:8011",
+    "http://127.0.0.1:8012"
+  ],
+  "worker": true,
+  "locust": {
+    "aggregate": {
+      "type": "",
+      "name": "Aggregated",
+      "requests": 347,
+      "failures": 29,
+      "requests_per_second": 7.789938893748795,
+      "average_ms": 2651.8351119239774,
+      "median_ms": 2800.0,
+      "min_ms": 1.5393150970339775,
+      "max_ms": 7753.86034976691,
+      "p50_ms": 2800.0,
+      "p95_ms": 4800.0,
+      "p99_ms": 6800.0,
+      "average_content_bytes": 4275.703170028818
+    },
+    "endpoints": [
+      {
+        "type": "POST",
+        "name": "/ask",
+        "requests": 70,
+        "failures": 1,
+        "requests_per_second": 1.5714574137245407,
+        "average_ms": 642.6380893880768,
+        "median_ms": 500.0,
+        "min_ms": 198.4632322564721,
+        "max_ms": 6176.688543986529,
+        "p50_ms": 500.0,
+        "p95_ms": 1000.0,
+        "p99_ms": 6176.0,
+        "average_content_bytes": 4408.614285714286
+      },
+      {
+        "type": "POST",
+        "name": "/auth/token",
+        "requests": 50,
+        "failures": 27,
+        "requests_per_second": 1.1224695812318148,
+        "average_ms": 3436.6843879874796,
+        "median_ms": 3800.0,
+        "min_ms": 307.4112315662205,
+        "max_ms": 5200.324063654989,
+        "p50_ms": 3800.0,
+        "p95_ms": 5100.0,
+        "p99_ms": 5200.0,
+        "average_content_bytes": 247.32
+      },
+      {
+        "type": "POST",
+        "name": "/chat",
+        "requests": 227,
+        "failures": 1,
+        "requests_per_second": 5.096011898792439,
+        "average_ms": 3098.5369963924263,
+        "median_ms": 2900.0,
+        "min_ms": 1.5393150970339775,
+        "max_ms": 7753.86034976691,
+        "p50_ms": 2900.0,
+        "p95_ms": 4900.0,
+        "p99_ms": 6800.0,
+        "average_content_bytes": 5122.026431718062
+      }
+    ],
+    "failure_rows": 3,
+    "exit_code": 1
+  },
+  "processes": {
+    "samples": 46,
+    "processes": {
+      "api-8011": {
+        "rss_mb_max": 822.0,
+        "rss_mb_mean": 775.7,
+        "cpu_percent_max": 331.2,
+        "cpu_percent_mean": 109.4,
+        "threads_max": 46
+      },
+      "api-8012": {
+        "rss_mb_max": 828.8,
+        "rss_mb_mean": 693.7,
+        "cpu_percent_max": 287.9,
+        "cpu_percent_mean": 114.1,
+        "threads_max": 47
+      },
+      "locust": {
+        "rss_mb_max": 53.8,
+        "rss_mb_mean": 51.4,
+        "cpu_percent_max": 81.0,
+        "cpu_percent_mean": 5.4,
+        "threads_max": 11
+      },
+      "worker": {
+        "rss_mb_max": 75.6,
+        "rss_mb_mean": 75.6,
+        "cpu_percent_max": 2.0,
+        "cpu_percent_mean": 0.3,
+        "threads_max": 1
+      }
+    },
+    "total_rss_mb_max": 1724.5,
+    "total_rss_mb_mean": 1596.4,
+    "system_available_mb_min": 5402.2,
+    "postgres": {
+      "active_connections_max": 27,
+      "total_connections_max": 52,
+      "lock_waiting_connections_max": 24,
+      "ungranted_locks_max": 24,
+      "xact_per_s_mean": 116.6,
+      "xact_per_s_max": 185.7,
+      "tuples_inserted_per_s_mean": 805.1,
+      "buffer_hit_ratio_mean": 0.9999,
+      "deadlocks_total": 0
+    },
+    "redis": {
+      "used_memory_mb_max": 2.68,
+      "connected_clients_max": 9,
+      "ops_per_sec_max": 90,
+      "ops_per_sec_mean": 54.5,
+      "keyspace_hits_total": 1713,
+      "keyspace_misses_total": 1163
+    }
+  },
+  "monitor_errors": [
+    "process_exited:locust"
+  ],
+  "overrides": {},
+  "setup_seconds": 19.8,
+  "locust_exit_code": 1
+}

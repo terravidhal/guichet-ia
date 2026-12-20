@@ -1,0 +1,6 @@
+apiVersion: v2
+name: guichet-ia
+description: Guichet IA - internal multi-agent assistant for the fictional PariDemo operator
+type: application
+version: 0.2.0
+appVersion: "0.2.0"

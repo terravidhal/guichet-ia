@@ -61,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             burst=app_settings.rate_limit_burst,
         )
         embedder = LocalEmbedder(app_settings)
+        if app_settings.embedding_warmup_on_startup:
+            await embedder.warmup()
         rag_service = RagService(
             app_settings,
             session_factory,
@@ -95,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await checkpointer.close()
+            embedder.close()
             await engine.dispose()
             await close_redis(redis_client)
 

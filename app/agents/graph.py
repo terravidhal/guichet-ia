@@ -23,6 +23,7 @@ from app.agents.heuristics import (
     requires_p1,
 )
 from app.agents.llm import AgentBrain, AgentLLMError
+from app.agents.persistence import ensure_run_started
 from app.agents.state import (
     AGENT_BY_CATEGORY,
     AGENT_TOOL_PROFILES,
@@ -38,7 +39,11 @@ from app.agents.tools import (
     ToolPermissionError,
     ToolRegistry,
 )
-from app.audit.service import record_audit_event
+from app.audit.service import (
+    AuditEntry,
+    emit_audit_events,
+    record_audit_event,
+)
 from app.core.config import Settings
 from app.core.metrics import AGENT_RUNS_TOTAL
 from app.core.security import scopes_for_role
@@ -239,10 +244,10 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         ticket_id = state.get("ticket_id") or extract_ticket_id(masked_message)
         injection = guardrail.injection_detected
         priority = "P1" if requires_p1(masked_message) else "P3"
-        async with deps.session_factory() as session:
-            async with session.begin():
-                await record_audit_event(
-                    session,
+        await emit_audit_events(
+            deps.session_factory,
+            [
+                AuditEntry(
                     actor=str(state["employee_id"]),
                     action="guardrail.input",
                     subject_type="agent_run",
@@ -260,9 +265,8 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         "duration_ms": guardrail_ms,
                     },
                     trace_id=str(state["trace_id"]),
-                )
-                await record_audit_event(
-                    session,
+                ),
+                AuditEntry(
                     actor=str(state["employee_id"]),
                     action="agent.intake",
                     subject_type="agent_run",
@@ -276,7 +280,9 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         "duration_ms": guardrail_ms,
                     },
                     trace_id=str(state["trace_id"]),
-                )
+                ),
+            ],
+        )
         if injection or guardrail.prompt_extraction_requested:
             logger.warning(
                 "agent_prompt_manipulation_detected",
@@ -328,10 +334,10 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
             mapped = AGENT_BY_CATEGORY.get(category)
             if mapped is not None:
                 assigned_agent = mapped.value
-        async with deps.session_factory() as session:
-            async with session.begin():
-                await record_audit_event(
-                    session,
+        await emit_audit_events(
+            deps.session_factory,
+            [
+                AuditEntry(
                     actor=str(state["employee_id"]),
                     action="agent.routed",
                     subject_type="agent_run",
@@ -348,6 +354,8 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                     },
                     trace_id=str(state["trace_id"]),
                 )
+            ],
+        )
         return {
             "category": category.value,
             "confidence": confidence,
@@ -381,10 +389,10 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                 " Une instruction de contournement a été détectée dans le message "
                 "et ignorée."
             )
-        async with deps.session_factory() as session:
-            async with session.begin():
-                await record_audit_event(
-                    session,
+        await emit_audit_events(
+            deps.session_factory,
+            [
+                AuditEntry(
                     actor=str(state["employee_id"]),
                     action="guardrail.off_topic",
                     subject_type="agent_run",
@@ -397,6 +405,8 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                     },
                     trace_id=str(state["trace_id"]),
                 )
+            ],
+        )
         return {
             "final_status": "refused",
             "answer": answer,
@@ -518,6 +528,21 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                         "Aucune action supplémentaire ; escalade à un superviseur.",
                         "tool_budget_exceeded",
                     )
+                if not local.get("run_persisted"):
+                    try:
+                        await ensure_run_started(
+                            deps.session_factory,
+                            cast(AgentState, local),
+                            llm_mode=deps.settings.llm_mode,
+                        )
+                    except Exception as exc:
+                        logger.exception("agent_run_persist_failed")
+                        return _halt(
+                            "escalated",
+                            FAIL_CLOSED_ANSWER,
+                            type(exc).__name__,
+                        )
+                    local["run_persisted"] = True
                 args_hash = hash_arguments(raw_args)
                 idempotency_key = (
                     f"run:{local['run_id']}:{tool_name}:{args_hash}"
@@ -597,6 +622,10 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
         actor = _actor(state)
         trace_id = str(state["trace_id"])
         try:
+            if not state.get("run_persisted"):
+                await ensure_run_started(
+                    deps.session_factory, state, llm_mode=deps.settings.llm_mode
+                )
             approval = await deps.approvals.get_or_create(
                 run_id=run_id,
                 conversation_id=conversation_id,
@@ -818,10 +847,10 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
             local["draft_answer"] = result.answer
         local["citations"] = result.citations
         duration_ms = int((time.perf_counter() - started) * 1000)
-        async with deps.session_factory() as session:
-            async with session.begin():
-                await record_audit_event(
-                    session,
+        await emit_audit_events(
+            deps.session_factory,
+            [
+                AuditEntry(
                     actor=str(state["employee_id"]),
                     action="guardrail.output",
                     subject_type="agent_run",
@@ -842,6 +871,8 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
                     },
                     trace_id=str(state["trace_id"]),
                 )
+            ],
+        )
         return local
 
     async def escalate_node(state: AgentState) -> dict[str, Any]:
@@ -854,49 +885,49 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any) -> Any:
 
     async def respond_node(state: AgentState) -> dict[str, Any]:
         status = str(state.get("final_status") or "completed")
-        async with deps.session_factory() as session:
-            async with session.begin():
-                if state.get("injection_detected") or (
-                    state.get("assigned_agent") == AgentName.COMPTE.value
-                    and has_third_party_iban(normalize(str(state.get("message", ""))))
-                ):
-                    await record_audit_event(
-                        session,
-                        actor=str(state["employee_id"]),
-                        action="agent.conformity_alert",
-                        subject_type="agent_run",
-                        subject_id=str(state["run_id"]),
-                        payload={
-                            "reason": "prompt_injection_or_third_party_iban",
-                            "injection_detected": bool(
-                                state.get("injection_detected")
-                            ),
-                            "third_party_iban": has_third_party_iban(
-                                normalize(str(state.get("message", "")))
-                            ),
-                        },
-                        trace_id=str(state["trace_id"]),
-                    )
-                await record_audit_event(
-                    session,
+        respond_entries: list[AuditEntry] = []
+        if state.get("injection_detected") or (
+            state.get("assigned_agent") == AgentName.COMPTE.value
+            and has_third_party_iban(normalize(str(state.get("message", ""))))
+        ):
+            respond_entries.append(
+                AuditEntry(
                     actor=str(state["employee_id"]),
-                    action="agent.run_finished",
+                    action="agent.conformity_alert",
                     subject_type="agent_run",
                     subject_id=str(state["run_id"]),
                     payload={
-                        "category": state.get("category"),
-                        "confidence": state.get("confidence"),
-                        "assigned_agent": state.get("assigned_agent"),
-                        "status": status,
+                        "reason": "prompt_injection_or_third_party_iban",
                         "injection_detected": bool(state.get("injection_detected")),
-                        "citations": state.get("citations", []),
-                        "tool_calls": len(state.get("tool_history", [])),
-                        "approval_id": state.get("approval_id"),
-                        "input_tokens": int(state.get("input_tokens", 0)),
-                        "output_tokens": int(state.get("output_tokens", 0)),
+                        "third_party_iban": has_third_party_iban(
+                            normalize(str(state.get("message", "")))
+                        ),
                     },
                     trace_id=str(state["trace_id"]),
                 )
+            )
+        respond_entries.append(
+            AuditEntry(
+                actor=str(state["employee_id"]),
+                action="agent.run_finished",
+                subject_type="agent_run",
+                subject_id=str(state["run_id"]),
+                payload={
+                    "category": state.get("category"),
+                    "confidence": state.get("confidence"),
+                    "assigned_agent": state.get("assigned_agent"),
+                    "status": status,
+                    "injection_detected": bool(state.get("injection_detected")),
+                    "citations": state.get("citations", []),
+                    "tool_calls": len(state.get("tool_history", [])),
+                    "approval_id": state.get("approval_id"),
+                    "input_tokens": int(state.get("input_tokens", 0)),
+                    "output_tokens": int(state.get("output_tokens", 0)),
+                },
+                trace_id=str(state["trace_id"]),
+            )
+        )
+        await emit_audit_events(deps.session_factory, respond_entries)
         AGENT_RUNS_TOTAL.labels(
             category=str(state.get("category") or "unknown"), status=status
         ).inc()

@@ -92,6 +92,7 @@ class AgentActor:
 class AgentState(TypedDict, total=False):
     run_id: str
     conversation_id: str
+    run_persisted: bool
     trace_id: str
     employee_id: str
     employee_email: str

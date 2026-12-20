@@ -138,13 +138,16 @@ def _unit_score(
 class DemoAnswerGenerator:
     """Deterministic extractive answer built only from retrieved passages."""
 
-    def __init__(self) -> None:
+    def __init__(self, latency_ms: int = 0) -> None:
         self._mode = "demo"
+        self._latency_seconds = max(0, latency_ms) / 1000.0
 
     async def generate(
         self, question: str, passages: list[RetrievedPassage]
     ) -> GeneratedAnswer:
         started = time.perf_counter()
+        if self._latency_seconds > 0:
+            await asyncio.sleep(self._latency_seconds)
         input_tokens = estimate_tokens(
             question + "\n" + "\n".join(passage.content for passage in passages)
         )
@@ -365,4 +368,4 @@ class LiveAnswerGenerator:
 def build_answer_generator(settings: Settings) -> AnswerGenerator:
     if settings.llm_mode == "live":
         return LiveAnswerGenerator(settings)
-    return DemoAnswerGenerator()
+    return DemoAnswerGenerator(latency_ms=settings.demo_llm_latency_ms)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from typing import Annotated
 
@@ -74,11 +75,14 @@ async def issue_token(
     result = await session.execute(select(Employee).where(Employee.email == email))
     employee = result.scalar_one_or_none()
 
-    if (
-        employee is None
-        or not employee.active
-        or not verify_password(form_data.password, employee.password_hash)
-    ):
+    password_valid = (
+        employee is not None
+        and employee.active
+        and await asyncio.to_thread(
+            verify_password, form_data.password, employee.password_hash
+        )
+    )
+    if employee is None or not password_valid:
         email_digest = hashlib.sha256(email.encode("utf-8")).hexdigest()[:16]
         await record_audit_event(
             session,
@@ -117,6 +121,7 @@ async def issue_token(
         settings=settings,
     )
     employee.last_login_at = utcnow()
+    await session.flush()
     await record_audit_event(
         session,
         actor=str(employee.id),

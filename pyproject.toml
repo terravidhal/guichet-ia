@@ -45,6 +45,8 @@ dev = [
     "mypy>=1.14,<2",
     "types-PyYAML>=6",
     "playwright>=1.50,<2",
+    "locust>=2.32,<3",
+    "psutil>=6,<8",
 ]
 
 [tool.setuptools.packages.find]
@@ -76,6 +78,7 @@ ignore = ["S101", "B008"]
 "app/core/config.py" = ["S104", "S105"]
 "app/api/routes/auth.py" = ["S105"]
 "app/core/rate_limit.py" = ["S105"]
+"loadtests/*" = ["S603"]
 
 [tool.mypy]
 python_version = "3.12"

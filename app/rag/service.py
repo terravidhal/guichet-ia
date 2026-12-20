@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.audit.service import record_audit_event
+from app.audit.service import AuditEntry, emit_audit_events
 from app.core.config import Settings
 from app.core.logging import get_trace_id
 from app.core.metrics import RAG_QUERIES_TOTAL, RAG_RETRIEVAL_DURATION_SECONDS
@@ -91,10 +91,10 @@ class RagService:
                     "output_tokens": result.output_tokens,
                 }
             )
-        async with self._session_factory() as session:
-            async with session.begin():
-                await record_audit_event(
-                    session,
+        await emit_audit_events(
+            self._session_factory,
+            [
+                AuditEntry(
                     actor=actor,
                     action="retrieval.search",
                     subject_type="rag_query",
@@ -102,6 +102,8 @@ class RagService:
                     payload=payload,
                     trace_id=trace_id,
                 )
+            ],
+        )
 
     async def ask(
         self,

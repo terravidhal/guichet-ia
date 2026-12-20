@@ -6,6 +6,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Sequence
 from typing import Any, cast
 
 from langgraph.types import Command
@@ -22,7 +23,11 @@ from app.agents.schemas import (
     ToolHistoryView,
 )
 from app.agents.state import AgentActor, AgentState
-from app.audit.service import record_audit_event
+from app.audit.service import (
+    AuditEntry,
+    collect_audit_events,
+    record_audit_events,
+)
 from app.core.config import Settings
 from app.core.logging import get_trace_id
 from app.db.models import (
@@ -104,75 +109,44 @@ class AgentService:
         self._redis = redis
 
     async def chat(self, actor: AgentActor, payload: ChatRequest) -> ChatResponse:
+        with collect_audit_events() as pending_audit:
+            return await self._chat_with_audit(actor, payload, pending_audit)
+
+    async def _chat_with_audit(
+        self,
+        actor: AgentActor,
+        payload: ChatRequest,
+        pending_audit: list[AuditEntry],
+    ) -> ChatResponse:
         trace_id = get_trace_id() or uuid.uuid4().hex
         run_id = uuid.uuid4()
-        now = utcnow()
         redacted_message = redact_text(payload.message)
         history: list[dict[str, str]] = []
-
-        async with self._session_factory() as session:
-            async with session.begin():
-                if payload.conversation_id is not None:
-                    conversation = await session.get(
-                        Conversation, payload.conversation_id
-                    )
-                    if conversation is None or conversation.employee_id != actor.id:
-                        raise ConversationNotFoundError("Conversation introuvable")
-                    history_rows = await session.execute(
-                        select(ConversationMessage)
-                        .where(
-                            ConversationMessage.conversation_id == conversation.id
-                        )
-                        .order_by(ConversationMessage.created_at.desc())
-                        .limit(self._settings.agent_history_limit)
-                    )
-                    history = [
-                        {
-                            "author": message.author_type,
-                            "content": message.content_redacted,
-                        }
-                        for message in reversed(list(history_rows.scalars()))
-                    ]
-                else:
-                    conversation = Conversation(
-                        id=uuid.uuid4(),
-                        ticket_id=payload.ticket_id,
-                        client_id=payload.client_id,
-                        employee_id=actor.id,
-                        channel="console",
-                        status="open",
-                        created_at=now,
-                        updated_at=now,
-                    )
-                    session.add(conversation)
-                    await session.flush()
-                conversation_id = conversation.id
-                conversation.status = "open"
-                conversation.updated_at = now
-                session.add(
-                    ConversationMessage(
-                        id=uuid.uuid4(),
-                        conversation_id=conversation_id,
-                        author_type="employee",
-                        author_name=actor.email,
-                        content_redacted=redacted_message,
-                        trace_id=trace_id,
-                        created_at=now,
-                    )
+        conversation_id = payload.conversation_id or uuid.uuid4()
+        if payload.conversation_id is not None:
+            # Read-only lookup: the session is closed before any LLM call so
+            # no pooled connection is held during the graph.
+            async with self._session_factory() as session:
+                conversation = await session.get(
+                    Conversation, payload.conversation_id
                 )
-                session.add(
-                    AgentRun(
-                        id=run_id,
-                        conversation_id=conversation_id,
-                        employee_id=actor.id,
-                        trace_id=trace_id,
-                        status="running",
-                        llm_mode=self._settings.llm_mode,
-                        request_message_redacted=redacted_message,
-                        created_at=now,
-                        updated_at=now,
+                if conversation is None or conversation.employee_id != actor.id:
+                    raise ConversationNotFoundError("Conversation introuvable")
+                history_rows = await session.execute(
+                    select(ConversationMessage)
+                    .where(
+                        ConversationMessage.conversation_id == conversation.id
                     )
+                    .order_by(ConversationMessage.created_at.desc())
+                    .limit(self._settings.agent_history_limit)
                 )
+                history = [
+                    {
+                        "author": message.author_type,
+                        "content": message.content_redacted,
+                    }
+                    for message in reversed(list(history_rows.scalars()))
+                ]
 
         initial_state: AgentState = {
             "run_id": str(run_id),
@@ -194,7 +168,9 @@ class AgentService:
             result = cast(
                 AgentState,
                 await asyncio.wait_for(
-                    self._graph.ainvoke(initial_state, config),
+                    self._graph.ainvoke(
+                        initial_state, config, durability="exit"
+                    ),
                     timeout=self._settings.agent_request_timeout_seconds,
                 ),
             )
@@ -210,6 +186,12 @@ class AgentService:
                 answer=FAIL_CLOSED_ANSWER,
                 latency_ms=int((time.perf_counter() - started) * 1000),
                 trace_id=trace_id,
+                pending_audit=pending_audit,
+                actor_id=actor.id,
+                actor_email=actor.email,
+                request_message=redacted_message,
+                ticket_id=payload.ticket_id,
+                client_id=payload.client_id,
             )
             return ChatResponse(
                 conversation_id=conversation_id,
@@ -264,6 +246,12 @@ class AgentService:
             latency_ms=latency_ms,
             trace_id=trace_id,
             append_message=True,
+            pending_audit=pending_audit,
+            actor_id=actor.id,
+            actor_email=actor.email,
+            request_message=redacted_message,
+            ticket_id=payload.ticket_id,
+            client_id=payload.client_id,
         )
         return ChatResponse(
             conversation_id=conversation_id,
@@ -357,6 +345,24 @@ class AgentService:
         approver: AgentActor,
         trace_id: str,
     ) -> ChatResponse:
+        with collect_audit_events() as pending_audit:
+            return await self._resume_after_decision_with_audit(
+                approval=approval,
+                decision=decision,
+                approver=approver,
+                trace_id=trace_id,
+                pending_audit=pending_audit,
+            )
+
+    async def _resume_after_decision_with_audit(
+        self,
+        *,
+        approval: ApprovalRequest,
+        decision: str,
+        approver: AgentActor,
+        trace_id: str,
+        pending_audit: list[AuditEntry],
+    ) -> ChatResponse:
         assert approval.run_id is not None
         run_id = approval.run_id
         run = await self._get_run(run_id)
@@ -375,6 +381,7 @@ class AgentService:
                             }
                         ),
                         config,
+                        durability="exit",
                     ),
                     timeout=self._settings.agent_request_timeout_seconds,
                 ),
@@ -409,6 +416,8 @@ class AgentService:
             latency_ms=latency_ms,
             trace_id=trace_id,
             append_message=True,
+            append_user_message=False,
+            pending_audit=pending_audit,
         )
         refreshed = await self._approvals.get(approval.id)
         return ChatResponse(
@@ -463,31 +472,74 @@ class AgentService:
         latency_ms: int,
         trace_id: str,
         append_message: bool,
+        pending_audit: Sequence[AuditEntry] = (),
+        append_user_message: bool = True,
+        actor_id: uuid.UUID | None = None,
+        actor_email: str | None = None,
+        request_message: str | None = None,
+        ticket_id: str | None = None,
+        client_id: str | None = None,
     ) -> None:
         now = utcnow()
         input_tokens = int(state.get("input_tokens", 0))
         output_tokens = int(state.get("output_tokens", 0))
+        state_employee = state.get("employee_id")
+        owner_id = (
+            uuid.UUID(str(state_employee)) if state_employee else actor_id
+        )
+        message_text = redact_text(
+            request_message
+            if request_message is not None
+            else str(state.get("message", ""))
+        )[:4000]
         async with self._session_factory() as session:
             async with session.begin():
                 run = await session.get(AgentRun, run_id)
-                actor_id = str(state.get("employee_id") or "system")
-                if run is not None:
-                    run.status = status
-                    run.category = state.get("category")
-                    run.confidence = state.get("confidence")
-                    run.assigned_agent = state.get("assigned_agent")
-                    run.priority = state.get("priority")
-                    run.injection_detected = bool(state.get("injection_detected"))
-                    run.answer_redacted = redact_text(answer)[:8000]
-                    run.latency_ms = latency_ms
-                    run.input_tokens = input_tokens
-                    run.output_tokens = output_tokens
-                    run.updated_at = now
-                    if run.employee_id is not None:
-                        actor_id = str(run.employee_id)
-                await record_audit_event(
-                    session,
-                    actor=actor_id,
+                conversation = await session.get(Conversation, conversation_id)
+                if run is None:
+                    if conversation is None:
+                        if owner_id is None:
+                            owner_id = uuid.UUID(int=0)
+                        conversation = Conversation(
+                            id=conversation_id,
+                            ticket_id=ticket_id or state.get("ticket_id"),
+                            client_id=client_id or state.get("client_id"),
+                            employee_id=owner_id,
+                            channel="console",
+                            status="open",
+                            created_at=now,
+                            updated_at=now,
+                        )
+                        session.add(conversation)
+                        await session.flush()
+                    run = AgentRun(
+                        id=run_id,
+                        conversation_id=conversation_id,
+                        employee_id=owner_id,
+                        trace_id=trace_id,
+                        status=status,
+                        llm_mode=self._settings.llm_mode,
+                        request_message_redacted=message_text,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    session.add(run)
+                audit_actor = str(state.get("employee_id") or "system")
+                run.status = status
+                run.category = state.get("category")
+                run.confidence = state.get("confidence")
+                run.assigned_agent = state.get("assigned_agent")
+                run.priority = state.get("priority")
+                run.injection_detected = bool(state.get("injection_detected"))
+                run.answer_redacted = redact_text(answer)[:8000]
+                run.latency_ms = latency_ms
+                run.input_tokens = input_tokens
+                run.output_tokens = output_tokens
+                run.updated_at = now
+                if run.employee_id is not None:
+                    audit_actor = str(run.employee_id)
+                response_entry = AuditEntry(
+                    actor=audit_actor,
                     action="agent.response",
                     subject_type="agent_run",
                     subject_id=str(run_id),
@@ -508,7 +560,8 @@ class AgentService:
                     },
                     trace_id=trace_id,
                 )
-                conversation = await session.get(Conversation, conversation_id)
+                if conversation is None:
+                    conversation = await session.get(Conversation, conversation_id)
                 if conversation is not None:
                     conversation.status = (
                         "waiting_approval"
@@ -517,6 +570,23 @@ class AgentService:
                     )
                     conversation.updated_at = now
                 if append_message:
+                    author_name = (
+                        actor_email
+                        or str(state.get("employee_email") or "")
+                        or "employé"
+                    )
+                    if append_user_message:
+                        session.add(
+                            ConversationMessage(
+                                id=uuid.uuid4(),
+                                conversation_id=conversation_id,
+                                author_type="employee",
+                                author_name=author_name,
+                                content_redacted=message_text,
+                                trace_id=trace_id,
+                                created_at=utcnow(),
+                            )
+                        )
                     session.add(
                         ConversationMessage(
                             id=uuid.uuid4(),
@@ -525,9 +595,15 @@ class AgentService:
                             author_name="Guichet IA",
                             content_redacted=redact_text(answer)[:8000],
                             trace_id=trace_id,
-                            created_at=now,
+                            created_at=utcnow(),
                         )
                     )
+                # Flush business writes first; the audit shard lock is held only
+                # for the final insert and commit.
+                await session.flush()
+                await record_audit_events(
+                    session, [*pending_audit, response_entry]
+                )
 
     async def _finalize_failure(
         self,
@@ -538,6 +614,12 @@ class AgentService:
         answer: str,
         latency_ms: int,
         trace_id: str,
+        pending_audit: Sequence[AuditEntry] = (),
+        actor_id: uuid.UUID | None = None,
+        actor_email: str | None = None,
+        request_message: str | None = None,
+        ticket_id: str | None = None,
+        client_id: str | None = None,
     ) -> None:
         try:
             await self._persist_run_outcome(
@@ -549,6 +631,12 @@ class AgentService:
                 latency_ms=latency_ms,
                 trace_id=trace_id,
                 append_message=True,
+                pending_audit=pending_audit,
+                actor_id=actor_id,
+                actor_email=actor_email,
+                request_message=request_message,
+                ticket_id=ticket_id,
+                client_id=client_id,
             )
         except Exception:
             logger.exception("agent_failure_persist_failed")

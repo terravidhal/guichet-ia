@@ -8,7 +8,7 @@ from typing import Annotated, cast
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.rate_limit import (
@@ -23,7 +23,6 @@ from app.core.security import (
     scopes_for_role,
 )
 from app.db.models import Employee
-from app.db.session import get_session
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
 
@@ -75,7 +74,6 @@ async def get_current_employee(
     request: Request,
     response: Response,
     token: Annotated[str | None, Depends(oauth2_scheme)],
-    session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_app_settings)],
     limiter: Annotated[RateLimiter, Depends(get_limiter)],
 ) -> AuthenticatedEmployee:
@@ -94,9 +92,13 @@ async def get_current_employee(
         user_id = uuid.UUID(payload.sub)
     except ValueError as exc:
         raise credentials_error from exc
-    employee = await session.get(Employee, user_id)
-    if employee is None or not employee.active:
-        raise credentials_error
+    factory = cast(
+        async_sessionmaker[AsyncSession], request.app.state.session_factory
+    )
+    async with factory() as session:
+        employee = await session.get(Employee, user_id)
+        if employee is None or not employee.active:
+            raise credentials_error
 
     current_role_scopes = scopes_for_role(employee.role)
     granted = [

@@ -1,0 +1,11 @@
+Guichet IA is being deployed with the {{ .Chart.AppVersion }} chart.
+
+1. Create the Secret "{{ .Values.secret.existingSecret }}" in namespace
+   "{{ .Values.namespace.name }}" with DATABASE_URL, REDIS_URL, AUTH_JWT_SECRET,
+   and (optionally) LLM_API_KEY / LLM_FALLBACK_API_KEY. Never put secrets in
+   ConfigMap values or in the image.
+2. The migration/seed Job runs as a Helm pre-install/pre-upgrade hook when
+   migrate.enabled=true (seed={{ .Values.migrate.seed }}, ingest={{ .Values.migrate.ingest }}).
+3. Health probes: /health/live and /health/ready; Prometheus metrics on /metrics.
+4. PostgreSQL, Redis and the shared model PVC (ReadWriteMany) are external
+   dependencies; see docs/ECHELLE.md for the production topology.

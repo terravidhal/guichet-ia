@@ -191,11 +191,23 @@ ROUTER_KEYWORDS: dict[Category, tuple[tuple[str, int], ...]] = {
 
 
 class DemoBrain:
-    """Deterministic rules mirroring the live tools and routing contract."""
+    """Deterministic rules mirroring the live tools and routing contract.
+
+    ``latency_ms`` simulates a realistic remote LLM round trip for load tests;
+    it defaults to 0 so unit tests and demos stay instant.
+    """
+
+    def __init__(self, latency_ms: int = 0) -> None:
+        self._latency_seconds = max(0, latency_ms) / 1000.0
+
+    async def _simulate_llm_delay(self) -> None:
+        if self._latency_seconds > 0:
+            await asyncio.sleep(self._latency_seconds)
 
     async def route(
         self, message: str, history: list[dict[str, str]]
     ) -> RouteDecision:
+        await self._simulate_llm_delay()
         normalized = normalize(message)
         scores: dict[Category, int] = {}
         for category, keywords in ROUTER_KEYWORDS.items():
@@ -244,6 +256,7 @@ class DemoBrain:
         allowed_tools: list[str],
         tool_schemas: list[dict[str, Any]],
     ) -> AgentDecision:
+        await self._simulate_llm_delay()
         decision = await self._next_step_decision(agent, state, allowed_tools)
         prompt_text = (
             str(state.get("message", ""))
@@ -564,7 +577,7 @@ class AgentLLMError(Exception):
 def build_brain(settings: Settings) -> AgentBrain:
     if settings.llm_mode == "live":
         return LiveBrain(settings)
-    return DemoBrain()
+    return DemoBrain(latency_ms=settings.demo_llm_latency_ms)
 
 
 def _attempted_tools(state: AgentState) -> set[str]:

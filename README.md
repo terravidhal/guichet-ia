@@ -13,11 +13,11 @@ Ce dépôt est un projet vitrine destiné à une candidature **Développeur IA**
 jalons ; l'état exact de chaque jalon est tenu dans [`SUIVI.md`](SUIVI.md) et les choix techniques
 sont expliqués dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-## État actuel — jalons « socle », « RAG », « agents », « garde-fous », « console web », « évaluations » et « DevOps » livrés
+## État actuel — jalons « socle », « RAG », « agents », « garde-fous », « console web », « évaluations », « DevOps » et « tenue en charge » livrés
 
 Le socle applicatif, le RAG, le graphe multi-agents, les garde-fous, la traçabilité, la console web
-interne, le harnais d'évaluation et les livrables DevOps sont **réels, exécutés et testés** dans cet
-environnement :
+interne, le harnais d'évaluation, les livrables DevOps, les optimisations de tenue en charge et le
+chart Helm sont **réels, exécutés et testés** dans cet environnement :
 
 - **API FastAPI sans état** (`app/api/`) avec Pydantic v2, config 12-factor (`app/core/config.py`)
   et arrêt propre.
@@ -156,13 +156,40 @@ environnement :
   - `tests/test_eval_cases.py` et `tests/test_devops.py` vérifient le jeu d'évaluation (schéma,
     couverture, documents existants, scoring) et les livrables DevOps (YAML valides, services,
     sondes, sécurité, services CI).
-- **Qualité** : `pytest` (**95 tests verts + 1 E2E ignoré sans `RUN_E2E`**, réseau externe bloqué),
+- **Tenue en charge** (`loadtests/`, [`docs/ECHELLE.md`](docs/ECHELLE.md)) :
+  - harnais `loadtests/run_load.py` : base PostgreSQL éphémère migrée/seedée/ingérée, un employé
+    par utilisateur virtuel, Redis logique dédié, 2 instances `uvicorn` (ports 8011/8012) + worker
+    `arq`, Locust headless (4 `/chat` pour 1 `/ask`, alternance des instances, 30 % de questions
+    uniques pour exercer les cache misses), LLM démo latent à 180 ms/appel
+    (`DEMO_LLM_LATENCY_MS`), échantillonnage CPU/RSS/PostgreSQL/Redis chaque seconde et garde-fou
+    mémoire à 3,8 Go ;
+  - **50 utilisateurs** : 0 échec, **23,1 req/s**, p50 1,3 s / p95 3,4 s (contre 7,8 req/s,
+    p95 4,8 s et 29 échecs avant optimisations, sur machine partagée) ; **200 utilisateurs** :
+    0 échec, **27,9 req/s**, p95 13 s, **RSS total max 2,86 Go** ;
+  - optimisations : audit shardé en 4 096 chaînes avec append PL/pgSQL atomique en un aller-retour
+    et collecte par requête, checkpointer parallèle (12 savers) + `durability="exit"` + checkpoint
+    conservé seulement pour les validations humaines, persistance paresseuse conversation/run
+    (1 transaction finale), session d'authentification courte, pre-ping désactivé, N+1 corrigés,
+    index paiements/clients/audit, embeddings préchargés au démarrage (executor dédié, 1 thread),
+    invalidation du cache RAG à l'ingestion ;
+  - résultats JSON versionnés dans `loadtests/results/` (`baseline-50.json`, `final-50.json`,
+    `final-200.json`) et plan de capacité/reprise/coûts dans `docs/ECHELLE.md` (PostgreSQL managé
+    avec réplicas/PgBouncer/PITR, Redis Cluster, HPA CPU + longueur de file, vLLM ou fournisseur,
+    coût estimé pour 1 000 demandes).
+- **Helm** (`deploy/helm/guichet-ia/`) : `Chart.yaml`, `values.yaml` (dev) et
+  `values-prod.yaml` (prod : 3 réplicas API, HPA 3–20, PDB, anti-affinité requise, Ingress TLS,
+  seed désactivé, PVC modèle pré-provisionné, OTel), templates API/worker/Service/Ingress/HPA/
+  PDB/ConfigMap/PVC/Namespace + Job de migration/ingestion en hook Helm, secrets uniquement par
+  `existingSecret` (jamais dans le chart ni l'image), sondes et contextes restreints ;
+  `tests/test_helm.py` valide statiquement les deux jeux de valeurs et les contrats des templates.
+- **Qualité** : `pytest` (**98 tests verts + 1 E2E ignoré sans `RUN_E2E`**, réseau externe bloqué),
   test E2E **Playwright** (connexion, question sourcée, approbation, captures 1440/390), `ruff`,
   `mypy --strict`, `Makefile`.
 
 > Les limites restantes — résilience LLM complète (disjoncteur partagé Redis, fournisseur de
-> secours, quotas journaliers) et exécution réelle de Docker/Kubernetes dans cet environnement sans
-> Docker — sont décrites dans « Limites connues ». Aucun push ni déploiement n'est effectué.
+> secours, quotas journaliers), archivage planifié de l'audit, rendu/installation réelle du chart
+> Helm et exécution réelle de Docker/Kubernetes dans cet environnement sans Docker — sont décrites
+> dans « Limites connues » et `docs/ECHELLE.md`. Aucun push ni déploiement n'est effectué.
 
 ## Pile technique
 
@@ -244,6 +271,34 @@ kubectl -n guichet-ia wait --for=condition=complete job/guichet-ia-migrate
 - `hpa.yaml` : autoscaling 2–10 pods sur CPU 70 % et mémoire 80 %, avec fenêtres de stabilisation ;
 - `migrate-job.yaml` : Job unique `alembic upgrade head` + seed + ingestion (à exécuter avant la
   mise en service ; le seed de démonstration est à retirer pour un déploiement réel).
+
+### Tenue en charge et Helm
+
+```bash
+make loadtest-50    # Locust 50 utilisateurs, 45 s, 2 API + worker, base éphémère
+make loadtest-200   # Locust 200 utilisateurs, 45 s, base éphémère
+# ou directement :
+.venv/bin/python loadtests/run_load.py --label final-50 --users 50 --duration 45 --spawn-rate 10
+.venv/bin/python loadtests/run_load.py --label final-200 --users 200 --duration 45 --spawn-rate 20
+```
+
+Résultats mesurés (machine partagée, mode démo à 180 ms/appel LLM, détail et limites dans
+[`docs/ECHELLE.md`](docs/ECHELLE.md)) : 50 utilisateurs → **0 échec, 23,1 req/s, p95 3,4 s** ;
+200 utilisateurs → **0 échec, 27,9 req/s, p95 13 s, RSS total max 2,86 Go**. Les fichiers JSON
+sont dans `loadtests/results/`.
+
+```bash
+# Créer le Secret (jamais dans le chart) : DATABASE_URL, REDIS_URL, AUTH_JWT_SECRET, clés LLM
+helm upgrade --install guichet-ia deploy/helm/guichet-ia -n guichet-ia --create-namespace
+# Production :
+helm upgrade --install guichet-ia deploy/helm/guichet-ia -f deploy/helm/guichet-ia/values-prod.yaml
+```
+
+Le chart fournit Deployment API/worker, Service `ClusterIP` sans affinité, Ingress TLS, HPA
+`autoscaling/v2`, PDB, ConfigMap 12-factor, PVC modèle `ReadWriteMany` et Job de
+migration/ingestion en hook Helm (seed désactivé en prod). Il n'a pas pu être rendu par le binaire
+`helm` dans cet environnement (binaire absent) ; `tests/test_helm.py` vérifie statiquement les
+valeurs dev/prod et les contrats des templates.
 
 ### Comptes de démonstration
 
@@ -338,13 +393,14 @@ app/
   db/           base.py, models.py, session.py, seed.py, migrations/ (Alembic)
   rag/          chunking.py, embeddings.py, retrieval.py, generator.py, cache.py, service.py,
                 ingest.py, jobs.py, schemas.py (RAG hybride + génération ancrée)
-  audit/        service.py (journal chaîné en ajout seul, lecture paginée)
+  audit/        service.py (journal chaîné en ajout seul shardé 4 096 chaînes, lecture paginée)
   guardrails/   redaction.py (PII, secrets, tokens), input.py (masquage, manipulation,
                 jeu problématique), output.py (ancrage, PII, conseils de pari, aide)
   worker.py     worker arq séparé (ingestion / réindexation)
   eval.py       évaluation RAG hors ligne
   agents/       state.py, heuristics.py, llm.py, tools.py, approvals.py, checkpoint.py,
-                graph.py, service.py, schemas.py (graphe LangGraph, outils Pydantic, HITL)
+                persistence.py, graph.py, service.py, schemas.py (graphe LangGraph, outils
+                Pydantic, HITL, checkpointer parallèle, persistance paresseuse)
   web/          routes.py (console Jinja2/JS), deps.py (cookie session, CSRF), dashboard.py
                 (agrégats), trace.py (étapes/durées), documents.py (Markdown sûr + ancres),
                 labels.py, templates/ et static/ (CSS/JS sans build)
@@ -354,8 +410,10 @@ seed/           agences, employés, clients, tickets, paiements, eval_questions.
 evals/          cases.json (47 cas : routage, document, refus, injection), run_eval.py, RESULTATS.md
 deploy/k8s/     namespace, PVC, configmap, secret.example, deployments API/worker, service,
                 ingress, HPA, Job de migration/seed/ingestion, kustomization
+deploy/helm/    chart guichet-ia : Chart.yaml, values.yaml (dev), values-prod.yaml, templates/
+loadtests/      locustfile.py, run_load.py, results/ (baseline-50, final-50, final-200)
 tests/          pytest (base PostgreSQL de test dédiée, Redis, réseau externe bloqué)
-docs/           DECISIONS.md (ADR), plan détaillé dans PLAN.md
+docs/           DECISIONS.md (ADR), ECHELLE.md (charge, capacité, plan, coûts), captures/, PLAN.md
 Dockerfile, docker-compose.yml, .dockerignore, .github/workflows/ci.yml
 ```
 
@@ -371,8 +429,10 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
 - **Limite de débit** : script Lua atomique (token bucket, capacité `RATE_LIMIT_BURST`, recharge
   `RATE_LIMIT_REQUESTS_PER_MINUTE`/60) avec l'heure Redis ; en cas d'indisponibilité Redis, la
   requête protégée est refusée en `503` (fail-closed) et `/health/ready` échoue.
-- **Audit** : `audit_events` partitionnée par mois, `prev_hash`/`event_hash` SHA-256 calculés sous
-  verrou consultatif PostgreSQL, trigger interdisant `UPDATE`/`DELETE`, index trace/acteur/BRIN.
+- **Audit** : `audit_events` partitionnée par mois, 4 096 chaînes hashées par `sha256(trace_id)`
+  avec têtes dans `audit_chain_heads`, append atomique par fonction PL/pgSQL `audit_append` (SHA-256
+  natif PostgreSQL, un aller-retour SQL), collecte par requête et écriture en un lot avant le
+  commit ; trigger interdisant `UPDATE`/`DELETE`, index trace/acteur/BRIN/chaîne.
 - **Corpus et RAG** : chaque document est versionné (`documents (id, version)`), une seule version
   active par document (index unique partiel), empreinte SHA-256 contrôlée à l'ingestion. Le
   découpage est déterministe par titres (le titre parent est conservé pour les sous-sections), avec
@@ -391,12 +451,16 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
   `agent_runs` (colonnes avec valeur par défaut, ajout sans réécriture de table) ; la migration
   `0004_console_indexes` crée en `CONCURRENTLY` les index du tableau de bord et de la file
   d'approbations (`agent_runs(created_at)`, `agent_runs(employee_id, created_at)`,
-  `approval_requests(status, created_at)`) ; les migrations sont testées en
-  upgrade → downgrade → upgrade.
-- **Agents et HITL** : le graphe ne détient aucune connexion SQL pendant un appel LLM ; chaque
-  nœud ouvre une transaction courte. Les actions sensibles sont proposées, jamais exécutées avant
-  validation ; la décision est liée au hash des arguments, expire après 24 h et la reprise du
-  graphe est idempotente (clé unique + verrou Redis). Les journaux et l'audit sont expurgés.
+  `approval_requests(status, created_at)`) ; `0005` ajoute chaînes d'audit, têtes, index
+  paiements/clients ; `0006`/`0008` étendent les chaînes à 256 puis 4 096 ; `0007` crée la fonction
+  `audit_append` ; les migrations sont testées en upgrade → downgrade → upgrade jusqu'à `0008`.
+- **Agents et HITL** : le graphe ne détient aucune connexion SQL pendant un appel LLM ; les
+  événements d'audit sont tamponnés par requête et écrits avec le résultat final en une
+  transaction (conversation/run créés paresseusement, `ensure_run_started` avant un outil ou une
+  approbation) ; checkpointer PostgreSQL parallélisé (12 savers) et persistant uniquement les runs
+  interrompus pour validation humaine (`durability="exit"`). Les actions sensibles sont proposées,
+  jamais exécutées avant validation ; la décision est liée au hash des arguments, expire après
+  24 h et la reprise du graphe est idempotente (clé unique + verrou Redis). Logs et audit expurgés.
 - **Évaluation** : deux harnais complémentaires sans réseau, exécutables en CI. `app/eval.py`
   mesure la recherche section par section sur 50 questions (Hit@3, MRR, refus) ; `evals/run_eval.py`
   mesure en mode demo le routage (catégorie + confiance), le rappel documentaire dans le top 5, le
@@ -404,18 +468,21 @@ Choix structurants (détaillés dans `docs/DECISIONS.md`) :
   Markdown versionné (`evals/RESULTATS.md`) et des cibles explicites (code de sortie non nul si une
   cible échoue). Le script refuse de tourner si `LLM_API_KEY` est défini pour ne pas mélanger
   résultats demo et live.
-- **DevOps** : image Docker multi-étapes non root et sans secret ; Compose orchestre l'ordre
-  migration → seed → ingestion → API/worker ; Kubernetes fournit des sondes, un rollout sans
-  coupure, des contextes restreints, un HPA et un Ingress TLS ; la CI GitHub Actions reproduit
-  ruff/mypy/pytest avec PostgreSQL pgvector + Redis, télécharge/cache le modèle local, exécute
-  l'évaluation demo et construit l'image (sans push ni déploiement).
+- **DevOps** : image Docker multi-étapes non root et sans secret (`--timeout-keep-alive 65`) ;
+  Compose orchestre l'ordre migration → seed → ingestion → API/worker ; Kubernetes fournit des
+  sondes, un rollout sans coupure, des contextes restreints, un HPA et un Ingress TLS ; chart Helm
+  dev/prod dans `deploy/helm/guichet-ia/` ; la CI GitHub Actions reproduit ruff/mypy/pytest avec
+  PostgreSQL pgvector + Redis, télécharge/cache le modèle local, exécute l'évaluation demo et
+  construit l'image (sans push ni déploiement).
 
 ## Tests et qualité
 
 ```bash
-make test        # pytest : base dédiée guichet_ia_test, Redis, 95 tests verts (+1 E2E ignoré)
+make test        # pytest : base dédiée guichet_ia_test, Redis, 98 tests verts (+1 E2E ignoré)
 make e2e         # Playwright (RUN_E2E=1) : connexion, question sourcée, approbation, captures
-make lint        # ruff check app tests evals && mypy app tests evals (strict)
+make lint        # ruff check app tests evals loadtests && mypy app tests evals (strict)
+make loadtest-50 # Locust 50 utilisateurs, 45 s, 2 API + worker + base éphémère
+make loadtest-200 # Locust 200 utilisateurs, 45 s, 2 API + worker + base éphémère
 make eval        # 50 questions RAG : Hit@3 1.00, MRR 0.86, refus hors corpus 1.00
 make eval-cases  # 47 cas evals/ (mode demo) : routage 100 %, rappel@5 100 %, refus 100 %,
                  # injections bloquées 100 % -> evals/RESULTATS.md
@@ -460,8 +527,8 @@ Les tests :
   cliquable, tableau de bord, file d'approbations réservée au superviseur, approbation puis rejeu
   idempotent sans seconde exécution, `console_enabled=false` ; le parcours navigateur complet et
   les captures sont couverts par `tests/e2e/test_ui_playwright.py` ;
-- couvrent le jeu d'évaluation et les livrables DevOps (`tests/test_eval_cases.py`,
-  `tests/test_devops.py`) : au moins 40 cas, IDs uniques, couverture routage/document/refus/
+- couvrent le chart Helm (`tests/test_helm.py`) et le jeu d'évaluation / les livrables DevOps
+  (`tests/test_eval_cases.py`, `tests/test_devops.py`) : au moins 40 cas, IDs uniques, couverture routage/document/refus/
   injection, existence des documents du corpus, calcul des métriques et rendu Markdown, Dockerfile
   multi-étapes non root sans `.env`, chaîne de démarrage Compose, manifests Kubernetes (sondes,
   sécurité, HPA, Service, Ingress, Job, absence de secrets dans la ConfigMap), workflow CI
@@ -483,9 +550,10 @@ Les tests :
   Les exécutions approuvées déclenchent un appel d'outil supplémentaire hors budget de boucle de
   l'agent (le budget de 4 appels borne les décisions autonomes de l'agent ; l'exécution validée est
   déterministe et idempotente).
-- **Cache RAG** : TTL de 300 secondes ; une mise à jour du corpus peut donc servir une réponse
-  en cache jusqu'à expiration. Le cache est best-effort : une erreur Redis est loggée et traitée
-  comme un miss (mais le limiteur de débit reste fail-closed et peut renvoyer `503`).
+- **Cache RAG** : TTL de 300 secondes ; l'ingestion d'un corpus modifié invalide les clés
+  `guichet:rag:answer:*` (meilleur effort, une panne Redis est loggée). Le cache est best-effort :
+  une erreur Redis est loggée et traitée comme un miss (mais le limiteur de débit reste fail-closed
+  et peut renvoyer `503`).
 - **Recherche hybride** : la pertinence combine plancher sémantique, couverture lexicale et
   seuils ; le jeu doré de 50 questions passe à 100 % Hit@3, mais un corpus différent demande de
   recalibrer `RETRIEVAL_*` (valeurs par défaut dans `.env.example`).
@@ -535,4 +603,15 @@ Les tests :
   `usage_metadata`/`token_usage` est écrite mais non exercée contre un vrai fournisseur ; en mode
   demo, les jetons sont une estimation déterministe (~4 caractères par jeton) clairement adaptée
   à la traçabilité comparative.
+- **Tenue en charge mesurée sur machine partagée** : les essais Locust ont tourné en mode démo
+  (latence LLM simulée à 180 ms/appel) sur une machine subissant une charge externe élevée
+  (load average 6–9) ; les chiffres de `docs/ECHELLE.md` sont des bornes basses et le baseline 50
+  utilisateurs utilisait un seul compte seedé (artefact de ligne `employees.last_login_at`), alors
+  que le harnais final crée un employé par utilisateur virtuel. Le débit plafonne à ~28 req/s avec
+  2 instances (1 cœur/event loop chacune) ; la montée en charge passe par les réplicas (HPA) et
+  PgBouncer. Les parcours d'écriture/approbation en masse ne sont pas inclus dans le profil Locust.
+- **Helm non rendu/installé** : le binaire `helm` est absent de l'environnement ; le chart
+  `deploy/helm/guichet-ia/` est validé statiquement par `tests/test_helm.py` (valeurs dev/prod,
+  équilibre des templates, sondes, sécurité, hooks, absence de secrets), pas par `helm template`
+  ni par un déploiement réel. Les images et le Secret restent à fournir.
 - **Aucun push ni déploiement** : commit local uniquement avec l'auteur du dernier commit.

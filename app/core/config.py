@@ -33,13 +33,13 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+asyncpg://guichet:guichet@localhost:5432/guichet_ia"
     )
-    db_pool_size: int = 10
-    db_max_overflow: int = 20
+    db_pool_size: int = 8
+    db_max_overflow: int = 12
     db_pool_timeout_seconds: float = 30.0
     db_pool_recycle_seconds: int = 1800
-    db_pool_pre_ping: bool = True
+    db_pool_pre_ping: bool = False
     db_statement_timeout_ms: int = 5000
-    db_lock_timeout_ms: int = 2000
+    db_lock_timeout_ms: int = 4000
 
     redis_url: str = "redis://localhost:6379/0"
     redis_socket_timeout_seconds: float = 2.0
@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     embedding_cache_dir: str = ".cache/fastembed"
     embedding_dimensions: int = 384
     embedding_local_files_only: bool = False
+    embedding_threads: int = 1
+    embedding_warmup_on_startup: bool = True
 
     corpus_dir: str = "corpus"
     chunk_max_chars: int = 1200
@@ -81,6 +83,7 @@ class Settings(BaseSettings):
     llm_circuit_failure_threshold: int = 5
     llm_circuit_recovery_seconds: int = 30
     llm_circuit_half_open_max_calls: int = 1
+    demo_llm_latency_ms: int = 0
 
     auth_jwt_issuer: str = "guichet-ia"
     auth_jwt_audience: str = "guichet-ia-internal"
@@ -99,7 +102,7 @@ class Settings(BaseSettings):
     tool_max_calls_per_run: int = 4
     agent_max_iterations: int = 6
     agent_router_confidence_threshold: float = 0.60
-    agent_checkpoint_pool_size: int = 4
+    agent_checkpoint_pool_size: int = 12
     agent_history_limit: int = 10
     agent_request_timeout_seconds: float = 60.0
 

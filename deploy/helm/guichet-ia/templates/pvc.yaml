@@ -1,0 +1,18 @@
+{{- if .Values.models.create }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "guichet-ia.fullname" . }}-models
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "guichet-ia.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteMany
+  {{- if .Values.models.storageClassName }}
+  storageClassName: {{ .Values.models.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.models.size }}
+{{- end }}

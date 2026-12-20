@@ -6,7 +6,7 @@ MYPY := .venv/bin/mypy
 ALEMBIC := .venv/bin/alembic
 UVICORN := .venv/bin/uvicorn
 
-.PHONY: install dev worker migrate seed ingest ingest-async reindex eval eval-cases test e2e lint
+.PHONY: install dev worker migrate seed ingest ingest-async reindex eval eval-cases test e2e lint loadtest-50 loadtest-200
 
 install:
 	python3 -m venv .venv
@@ -46,5 +46,11 @@ e2e:
 	RUN_E2E=1 $(PYTEST) tests/e2e -m e2e
 
 lint:
-	$(RUFF) check app tests evals
+	$(RUFF) check app tests evals loadtests
 	$(MYPY) app tests evals
+
+loadtest-50:
+	$(PYTHON) loadtests/run_load.py --label final-50 --users 50 --duration 45 --spawn-rate 10 --unique-rate 0.3
+
+loadtest-200:
+	$(PYTHON) loadtests/run_load.py --label final-200 --users 200 --duration 45 --spawn-rate 20 --unique-rate 0.3

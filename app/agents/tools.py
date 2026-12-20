@@ -291,10 +291,17 @@ async def _load_client(
 async def _load_ticket(
     session: AsyncSession, ticket_id: str, ctx: ToolContext
 ) -> Ticket:
-    ticket = await session.get(Ticket, ticket_id)
-    if ticket is None:
+    row = (
+        await session.execute(
+            select(Ticket, Client)
+            .join(Client, Client.id == Ticket.client_id)
+            .where(Ticket.id == ticket_id)
+        )
+    ).first()
+    if row is None:
         raise ToolBusinessRuleError("Ticket introuvable")
-    await _load_client(session, ticket.client_id, ctx)
+    ticket, client = row
+    _ensure_client_access(client, ctx)
     return ticket
 
 
@@ -400,8 +407,16 @@ async def _get_payment_status(
         raise ToolBusinessRuleError("Critère de paiement manquant")
     result = await session.execute(query.order_by(Payment.created_at.desc()).limit(8))
     payments = list(result.scalars())
-    for payment in payments:
-        await _load_client(session, payment.client_id, ctx)
+    if payments and ctx.actor.role in RESTRICTED_AGENCY_ROLES:
+        client_ids = {payment.client_id for payment in payments}
+        clients = {
+            client.id: client
+            for client in (
+                await session.execute(select(Client).where(Client.id.in_(client_ids)))
+            ).scalars()
+        }
+        for client_id in client_ids:
+            _ensure_client_access(clients.get(client_id), ctx)
     return {"count": len(payments), "payments": [_payment_payload(p) for p in payments]}
 
 
