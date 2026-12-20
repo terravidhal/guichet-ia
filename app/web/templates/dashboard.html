@@ -135,7 +135,7 @@
   </div>
   {% if metrics.recent_runs %}
   <div class="table-scroll">
-    <table class="data-table">
+    <table class="data-table responsive-cards">
       <caption class="sr-only">Demandes récentes traitées par le guichet</caption>
       <thead>
         <tr>
@@ -151,13 +151,13 @@
       <tbody>
         {% for run in metrics.recent_runs %}
         <tr>
-          <td class="request-cell">{{ run.request_excerpt }}</td>
-          <td class="nowrap"><time datetime="{{ run.created_at.isoformat() }}">{{ run.created_at | format_dt_short }}</time></td>
-          <td>{{ run.category_label }}</td>
-          <td>{{ run.agent | agent_label }}</td>
-          <td><span class="badge badge-{{ run.status | status_tone }}">{{ run.status_label }}</span></td>
-          <td class="num">{{ run.latency_ms | format_duration }}</td>
-          <td class="nowrap"><a class="row-link" href="/ui/trace/{{ run.id }}">Voir la trace<span class="sr-only"> de {{ run.request_excerpt }}</span></a></td>
+          <td class="request-cell" data-label="Demande">{{ run.request_excerpt }}</td>
+          <td class="nowrap" data-label="Date"><time datetime="{{ run.created_at.isoformat() }}">{{ run.created_at | format_dt_short }}</time></td>
+          <td data-label="Catégorie">{{ run.category_label }}</td>
+          <td data-label="Agent">{{ run.agent | agent_label }}</td>
+          <td data-label="Statut"><span class="badge badge-{{ run.status | status_tone }}">{{ run.status_label }}</span></td>
+          <td class="num" data-label="Durée">{{ run.latency_ms | format_duration }}</td>
+          <td class="nowrap" data-label="Trace"><a class="row-link" href="/ui/trace/{{ run.id }}">Voir la trace<span class="sr-only"> de {{ run.request_excerpt }}</span></a></td>
         </tr>
         {% endfor %}
       </tbody>

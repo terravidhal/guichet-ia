@@ -196,6 +196,8 @@ async def test_console_login_cookies_dashboard_and_logout(
         "Approbations",
     ):
         assert expected in dashboard.text
+    assert 'class="data-table responsive-cards"' in dashboard.text
+    assert 'data-label="Catégorie"' in dashboard.text
 
     static_css = await client.get("/ui/static/app.css")
     assert static_css.status_code == 200
@@ -264,6 +266,7 @@ async def test_chat_sources_agent_badge_trace_and_document_pages(
     traces_page = await client.get("/ui/traces")
     assert traces_page.status_code == 200
     assert "Traces" in traces_page.text
+    assert 'class="data-table responsive-cards"' in traces_page.text
     assert f"/ui/trace/{body['run_id']}" in traces_page.text
 
     trace_page = await client.get(f"/ui/trace/{body['run_id']}")

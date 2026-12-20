@@ -2554,6 +2554,75 @@ html.theme-anim::view-transition-new(root) {
     padding: 8px 10px;
   }
 
+  .responsive-cards,
+  .responsive-cards tbody,
+  .responsive-cards tr,
+  .responsive-cards td {
+    display: block;
+    width: 100%;
+  }
+
+  .responsive-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .responsive-cards tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .responsive-cards tbody tr:first-child {
+    padding-top: 0;
+  }
+
+  .responsive-cards tbody tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .responsive-cards td,
+  .responsive-cards td:first-child,
+  .responsive-cards td:last-child {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    padding: 3px 0;
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .responsive-cards td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font: 500 12px/1.5 var(--font-geist), system-ui, sans-serif;
+  }
+
+  .responsive-cards td.request-cell {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding-bottom: 6px;
+  }
+
+  .responsive-cards td.request-cell::before {
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  .responsive-cards td.num {
+    text-align: left;
+  }
+
   .chat-thread {
     padding: 16px;
   }

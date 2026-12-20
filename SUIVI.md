@@ -1553,6 +1553,10 @@ d'abonnement/SaaS (revenus, clients, réglages). La capture de référence de Me
 - **Bandeau de démonstration** : nouveau réglage `CONSOLE_SHOW_DEMO_BANNER` (vrai par défaut,
   `false` pour les captures) dans `app/core/config.py` ; quand il est faux, le bandeau « Mode
   démo » n'est pas rendu, sans changer le mode démo ni appeler de LLM.
+- **Tableaux mobiles en cartes** : sous 640 px, les tableaux `.responsive-cards` des demandes
+  récentes (tableau de bord et `/ui/traces`) quittent le défilement horizontal et passent en
+  cartes empilées avec libellés `data-label` (en-tête masqué visuellement, valeurs sur toute la
+  largeur) ; les autres tableaux (réponses du guichet, documents) gardent leur défilement propre.
 - **Captures régénérées** : application lancée sur `127.0.0.1` (port libre au-dessus de 8100,
   `LLM_API_KEY=""`, `CONSOLE_SHOW_DEMO_BANNER=false`, conteneurs de dev existants), remise à zéro
   de la démo avec le compte administrateur, puis Playwright Python du `.venv` avec
@@ -1562,11 +1566,14 @@ d'abonnement/SaaS (revenus, clients, réglages). La capture de référence de Me
   `-1440-dark`, `-390-light`, `-390-dark` ; `reference-prequelui.png` (Memories, 1440 × 900,
   clair) a été ajoutée. Les projets anciens `accueil-*`, `reference-tvui.png` et le dossier
   `app/web/static/captures/` sont supprimés. Chaque page a été relue visuellement et aucun
-  débordement horizontal (`scrollWidth - innerWidth`) n'a été détecté à 390 px.
+  débordement horizontal (`scrollWidth - innerWidth`) n'a été détecté à 390 px ; la relecture
+  des captures mobiles a montré que le tableau des demandes récentes était coupé à droite à
+  390 px, corrigé par les cartes empilées puis capture régénérée et relue en clair et en sombre
+  (barre latérale étirée sur toute la hauteur pour les captures pleine page).
 - **Tests et documentation** : `tests/test_web_ui.py` mis à jour (thème clair par défaut,
-  connexion sobre, page `/ui/traces`), `tests/test_config.py` (réglage du bandeau),
-  `tests/e2e/test_ui_playwright.py` (titre de connexion et captures `login-*`) ; `README.md`,
-  `BILAN-GUICHET.md` et ce suivi mis à jour.
+  connexion sobre, page `/ui/traces`, tableaux mobiles `responsive-cards` avec `data-label`),
+  `tests/test_config.py` (réglage du bandeau), `tests/e2e/test_ui_playwright.py` (titre de
+  connexion et captures `login-*`) ; `README.md`, `BILAN-GUICHET.md` et ce suivi mis à jour.
 
 ### Vérifications effectuées
 
